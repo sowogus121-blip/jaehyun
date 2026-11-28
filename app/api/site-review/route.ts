@@ -593,7 +593,10 @@ export async function POST(request: NextRequest) {
         if (!rowId) continue;
         // 도시계획 조례 별표는 대상지 용도지역 것만 (예: 준공업지역 → 별표 12·17), 건축 조례는 대지 안의 공지만
         const annexTitle = String(annex.별표제목 ?? "").replace(/\s+/g, "");
-        if (subject === "도시계획" && !landUse.some((l) => l.category === "용도지역" && annexTitle.includes(l.name.replace(/\s+/g, "")))) continue;
+        // 상업지역이면 '주거복합건물 용도비율·용적률' 별표(서울 별표 16 등)도 함께 읽는다
+        const commercialSite = landUse.some((l) => l.category === "용도지역" && /상업지역/.test(l.name));
+        const mixedAnnex = commercialSite && /주거복합/.test(annexTitle);
+        if (subject === "도시계획" && !mixedAnnex && !landUse.some((l) => l.category === "용도지역" && annexTitle.includes(l.name.replace(/\s+/g, "")))) continue;
         if (subject === "건축" && !/대지안?의공지/.test(annexTitle)) continue;
         const article = `별표 ${annex.별표번호} · ${annex.별표제목.replace(/^\[별표\s*\d+\]\s*/, "")}`;
         if (collected.some((c) => c.title === ordinance.name && c.article === article)) continue;
