@@ -379,6 +379,11 @@ export async function POST(request: NextRequest) {
       parcel = null;
     }
   }
+  // 단일 필지도 지적도형 환산면적이면 토지대장 면적으로 교체 (규모검토는 공부상 면적 기준)
+  if (!additionalReviews.length && parcel?.pnu && parcel.approximate && vworldKey) {
+    const official = await landCharacteristics(parcel.pnu, vworldKey, request.nextUrl.origin).then((l) => l?.officialArea ?? null).catch(() => null);
+    if (official && official > 0) parcel = { ...parcel, area: official, approximate: false, source: "토지대장 면적 (VWorld 토지특성정보)" };
+  }
 
   const zoneNames = [...new Set(landUse.filter((item) => item.category === "용도지역").map((item) => item.name))];
   const mixedUseZones = zoneNames.length > 1;
