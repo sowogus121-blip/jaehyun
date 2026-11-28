@@ -7,7 +7,7 @@ import { STATUS_LABEL, SUPPLY_LABEL } from "@/lib/review/types";
 import { NUMERIC_PARAMS, PARAM_LABEL, VERDICT_PARAMS, resolveParams } from "@/lib/review/params";
 import { lookupHint, officialLinks } from "@/lib/review/lookup-hints";
 import { buildChecklist, checklistSummary, CHECK_LABEL, sourceStatuses, type SourceState } from "@/lib/review/checklist";
-import { citeLine } from "@/lib/report/format";
+import { citeLine, prettyArticle } from "@/lib/report/format";
 import { findMetroOrdinanceRules, findMetroOrdinanceSource } from "@/lib/metro-ordinance-catalog";
 import { findLhGuidelines, findMetroAnnexRecords } from "@/lib/metro-annex-lh-catalog";
 import { findDistrictPlanEvidence } from "@/lib/district-plan-sources";
@@ -28,6 +28,7 @@ export function LegalView({ project, onChange, onRefresh, refreshing, onUpload }
   const [selected, setSelected] = useState<string | null>(null);
   const [draft, setDraft] = useState<ReviewRow | null>(null);
   const [filter, setFilter] = useState<"all" | "open">("all");
+  const [editSite, setEditSite] = useState(false);
   const rows = project.rows;
   const resolved = useMemo(() => resolveParams(rows), [rows]);
   const counts = useMemo(() => rows.reduce<Record<RowStatus, number>>((acc, r) => ({ ...acc, [r.status]: acc[r.status] + 1 }), { verified: 0, user: 0, candidate: 0, missing: 0 }), [rows]);
@@ -50,13 +51,25 @@ export function LegalView({ project, onChange, onRefresh, refreshing, onUpload }
   const revert = (id: string) => { onChange({ ...project, rows: rows.filter((r) => r.id !== id) }, true); setDraft(null); setSelected(null); };
   const setSite = (patch: Partial<Project["site"]>) => onChange({ ...project, site: { ...project.site, ...patch } }, true);
 
+  const areaVal = (resolved.siteArea?.value as number | undefined) ?? project.review?.parcel?.area ?? null;
+  const transitRow = project.rows.find((r) => r.id === "park.lh03")?.params?.transitReview;
+  const summary = [
+    address + (project.site.extraParcels.length ? ` 외 ${project.site.extraParcels.length}필지` : ""),
+    areaVal ? `대지 ${Math.round(areaVal * 10) / 10}㎡` : "",
+    zone,
+    project.site.business === "lh-purchase" ? "LH 신축매입약정" : project.site.business === "lh-other" ? "LH 기타" : "민간",
+    project.site.supplies.map((s) => SUPPLY_LABEL[s]).join("·"),
+    transitRow === "within" || project.site.transitWithin500m ? "역세권 충족" : transitRow === "review" ? "역세권 검토요망" : transitRow === "outside" ? "역세권 밖" : "",
+  ].filter(Boolean);
   return <div className="view legal-view">
-    <Panel title="대상지 조건" sub="이 값이 바뀌면 자동 행이 다시 작성됩니다. 검토자가 수정한 행은 유지됩니다."
+    <Panel title="대상지" sub={undefined}
       actions={<>
+        <button className="btn" onClick={() => setEditSite((v) => !v)}>{editSite ? "조건 닫기" : "조건 수정"}</button>
         <button className="btn" onClick={() => onRefresh()} disabled={refreshing}>{refreshing ? "공식자료 조회 중…" : "공식자료 다시 조회"}</button>
         <label className={`toggle ${project.legalDone ? "on" : ""}`}><input type="checkbox" checked={project.legalDone} onChange={(e: { target: { checked: boolean } }) => onChange({ ...project, legalDone: e.target.checked })} />법규검토 완료</label>
       </>}>
-      <div className="site-bar">
+      <div className="site-summary">{summary.map((t, i) => <span key={i} className={i === 0 ? "ss-addr" : "ss-chip"}>{t}</span>)}</div>
+      {editSite && <div className="site-bar">
         <Field label="대상지"><div className="static">{address}{project.site.extraParcels.length ? ` 외 ${project.site.extraParcels.length}필지 (합필)` : ""}</div></Field>
         <ParcelMerge project={project} refreshing={refreshing} apply={(list) => { const next = { ...project, site: { ...project.site, extraParcels: list } }; onChange(next, true); onRefresh(next); }} />
         <Field label="대지면적 수정" hint={project.review?.parcel?.area ? `조회값 ${project.review.parcel.area.toLocaleString()}㎡` : "조회값 없음"}>
@@ -70,7 +83,7 @@ export function LegalView({ project, onChange, onRefresh, refreshing, onUpload }
         </Field>
         <Field label="공급유형"><div className="checks">{(Object.keys(SUPPLY_LABEL) as LhSupply[]).map((s) => <label key={s}><input type="checkbox" checked={project.site.supplies.includes(s)} onChange={() => setSite({ supplies: project.site.supplies.includes(s) ? project.site.supplies.filter((x) => x !== s) : [...project.site.supplies, s] })} />{SUPPLY_LABEL[s]}</label>)}</div></Field>
         <Field label="역세권 입지 (500m)"><TransitSummary project={project} setSite={setSite} /></Field>
-      </div>
+      </div>}
       {project.review && (project.review.missing.length > 0 || project.review.errors.length > 0) && <details className="alert compact">
         <summary>조회 알림 {project.review.missing.length + project.review.errors.length}건 <small>(대체 출처로 확보한 항목 포함 · 펼쳐서 확인)</small></summary>
         {project.review.missing.length > 0 && <p><b>서버 환경변수 미설정{project.review.deployEnv ? ` (${project.review.deployEnv} 배포)` : ""}:</b> {project.review.missing.join(", ")} — 해당 공식자료는 자동 조회되지 않았습니다.
@@ -82,16 +95,15 @@ export function LegalView({ project, onChange, onRefresh, refreshing, onUpload }
 
     <ChecklistPanel project={project} refreshing={refreshing} onRefresh={onRefresh} onJump={(id) => { const r = rows.find((x) => x.id === id); if (r) open(r); }} />
 
-    <Panel title="법규검토표" sub={`${project.reviewedAt ? "조회 " + new Date(project.reviewedAt).toLocaleString("ko-KR") + " · " : ""}행을 누르면 내용·근거·수치를 수정할 수 있습니다. 원문 확인·검토자 입력 행의 수치만 규모검토에 연동됩니다.`}
+    <Panel title="법규검토표" sub={`${project.reviewedAt ? "조회 " + new Date(project.reviewedAt).toLocaleString("ko-KR") + " · " : ""}항목을 누르면 근거 원문을 보고 수정할 수 있습니다`}
       actions={<>
         <div className="seg"><button className={filter === "all" ? "on" : ""} onClick={() => setFilter("all")}>전체 {rows.length}</button><button className={filter === "open" ? "on" : ""} onClick={() => setFilter("open")}>미확정 {counts.candidate + counts.missing}</button></div>
         <button className="btn" onClick={() => newRow()}>+ 행 추가</button>
       </>}>
       <div className="status-strip">
-        {(["verified", "user", "candidate", "missing"] as RowStatus[]).map((s) => <span key={s}><StatusChip status={s} /> {counts[s]}</span>)}
-        <span className="muted">계산 연동 수치: {Object.values(resolved).length}개</span>
+        {(["verified", "user", "candidate", "missing"] as RowStatus[]).map((s) => <span key={s} className={`dot-legend d-${s}`}><i />{STATUS_LABEL[s]} {counts[s]}</span>)}
       </div>
-      <div className="table-scroll"><LegalTable rows={visible} selected={selected} onSelect={open} /></div>
+      <ReviewList rows={visible} selected={selected} onSelect={open} />
       {draft && <RowEditor key={draft.id} row={draft} address={address} zone={zone} isNew={!rows.some((r) => r.id === draft.id)}
         onSave={save} onCancel={() => { setDraft(null); setSelected(null); }}
         onDelete={draft.origin === "user" ? () => remove(draft.id) : undefined}
@@ -159,7 +171,7 @@ function ChecklistPanel({ project, refreshing, onRefresh, onJump }: { project: P
   void refreshing; void onRefresh;
   return <Panel title="자료 수집 현황" sub={`확보 ${sum.ok} · 일부 ${sum.partial} · 미확보 ${sum.missing} · 직접 확인 ${sum.manual} — 항목을 누르면 법규검토표 해당 행으로 이동`}
     actions={<button className="btn" onClick={() => setOpen((v) => !v)}>{open ? "항목 접기" : "항목 펼치기"}</button>}>
-    <SourceStrip project={project} />
+    {open && <SourceStrip project={project} />}
     {open && <div className="checklist">
       {groups.map((g) => <div className="check-group" key={g.title}>
         <h4>{g.title}</h4>
@@ -171,6 +183,41 @@ function ChecklistPanel({ project, refreshing, onRefresh, onJump }: { project: P
       </div>)}
     </div>}
   </Panel>;
+}
+
+const SECTION_LABEL: Record<ReviewRow["section"], string> = { site: "대지 현황", planning: "도시계획·상위계획", building: "건축", parking: "주차", lh: "LH 기준", extra: "추가 검토" };
+const SECTION_ORDER: ReviewRow["section"][] = ["site", "planning", "building", "parking", "lh", "extra"];
+const notApplicable = (r: ReviewRow) => r.status !== "missing" && /^(해당 없음|해당없음)|비적용\s*\(|^[^\n]{0,20}:\s*정북일조 사선 비적용/.test(r.content);
+
+/** 화면용 법규검토표: 구간별 카드 · 내용 중심 · 근거는 작게 · 해당 없는 항목은 한 줄로 */
+function ReviewList({ rows, selected, onSelect }: { rows: ReviewRow[]; selected: string | null; onSelect: (r: ReviewRow) => void }) {
+  return <div className="rv">
+    {SECTION_ORDER.map((sec) => {
+      const list = rows.filter((r) => r.section === sec);
+      if (!list.length) return null;
+      const na = list.filter(notApplicable);
+      const shown = list.filter((r) => !notApplicable(r));
+      return <section className="rv-sec" key={sec}>
+        <h3>{SECTION_LABEL[sec]}</h3>
+        {shown.map((row) => {
+          const review = /검토요망/.test(row.note);
+          const note = row.note.replace(/^검토요망:\s*/, "");
+          return <div key={row.id} className={`rv-row st-${row.status} ${selected === row.id ? "selected" : ""} ${review ? "rv-review" : ""}`} onClick={() => onSelect(row)}>
+            <div className="rv-label"><i className={`dot d-${row.status}`} title={STATUS_LABEL[row.status]} />{row.sub ? <><small>{row.group}</small>{row.sub}</> : row.group}</div>
+            <div className="rv-body">
+              <div className={`rv-content ${selected === row.id ? "" : "clamp"}`}><Emph text={row.content || (row.missing ? `근거 누락: ${row.missing}` : "")} /></div>
+              {(row.law || note) && <div className="rv-meta">
+                {review && <span className="review-flag">검토요망</span>}
+                {row.law && <span className="rv-law">{prettyArticle(row.law).split("\n")[0]}</span>}
+                {note && <span className="rv-note">{note}</span>}
+              </div>}
+            </div>
+          </div>;
+        })}
+        {na.length > 0 && <div className="rv-na"><b>해당 없음</b>{na.map((r) => <button key={r.id} className="na-chip" onClick={() => onSelect(r)}>{r.sub ?? r.group}</button>)}</div>}
+      </section>;
+    })}
+  </div>;
 }
 
 export function LegalTable({ rows, selected, onSelect, print = false }: { rows: ReviewRow[]; selected?: string | null; onSelect?: (r: ReviewRow) => void; print?: boolean }) {
@@ -198,7 +245,7 @@ export function LegalTable({ rows, selected, onSelect, print = false }: { rows: 
           {row.sub && !continued && <th rowSpan={span} className="g">{row.group}</th>}
           {row.sub && <th className="g sub">{row.sub}</th>}
           <td className="content"><div className={selected === row.id || print ? "" : "clamp"}><Emph text={content} /></div></td>
-          <td className="law">{row.law.split("\n").map((l, k) => <span className="line" key={k}>{l}</span>)}</td>
+          <td className="law">{prettyArticle(row.law).split("\n").map((l, k) => <span className="line" key={k}>{l}</span>)}</td>
           <td className="note"><div className={selected === row.id || print ? "" : "clamp"}>{/^(불가:[^·]*·\s*)?검토요망/.test(row.note) && <span className="review-flag">검토요망</span>} <Emph text={row.note} /></div>{print && row.status === "candidate" && <span className="line flag">※ 원문 대조 필요</span>}</td>
           {!print && <td className="status"><StatusChip status={row.status} compact />{row.sources.length > 0 && <small>{row.sources.length}건</small>}{row.edited && <small className="edited">수정</small>}</td>}
         </tr>;

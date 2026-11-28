@@ -2,6 +2,7 @@
  * Extracts review-only clause candidates from the official Law Information API.
  * A matching keyword is NOT proof that a rule applies to a particular parcel.
  */
+import { prettyArticle } from "../report/format";
 export interface OrdinanceArticleCandidate {
   sourceTitle: string;
   sourceUrl: string;
@@ -48,7 +49,7 @@ export function extractOrdinanceArticles(
     const record = value as Record<string, unknown>;
     const heading = plain(record["조제목"] ?? record["조문제목"] ?? record["별표제목"]);
     const number = plain(record["조문번호"] ?? record["조번호"] ?? record["별표번호"]);
-    const article = [number ? `제${number}조` : "", heading].filter(Boolean).join(" · ") || "조문";
+    const article = prettyArticle([number ? `제${number}조` : "", heading].filter(Boolean).join(" · ") || "조문");
     // Only official clause/appendix fields; do not mistake search-result metadata for the law text.
     for (const key of ["조내용", "조문내용", "항내용", "호내용", "별표내용"]) {
       const text = plain(record[key]);
@@ -92,7 +93,7 @@ function recordLabel(record: Record<string, unknown>): string {
   const branch = plain(record["조문가지번호"]);
   const isAnnex = record["별표내용"] !== undefined;
   const no = number ? (isAnnex ? `별표 ${number}` : `제${number}조${branch ? "의" + branch : ""}`) : "";
-  return [no, heading].filter(Boolean).join(" · ") || "조문";
+  return prettyArticle([no, heading].filter(Boolean).join(" · ") || "조문");
 }
 
 /** 조문(또는 별표) 본문에 검색어가 포함된 항목을 그대로 돌려준다. 적용 판정은 하지 않는다. */

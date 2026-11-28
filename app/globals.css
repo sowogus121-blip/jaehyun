@@ -374,3 +374,38 @@ select.add-menu option { color: var(--ink); background: #fff; }
   .panel-head { flex-wrap: wrap; gap: 8px; }
 }
 strong.key { font-weight: 700; color: var(--ink, #111); }
+
+/* ── 법규검토 화면 정리 (2026-11) ── */
+.site-summary { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.site-summary .ss-addr { font-weight: 700; font-size: 15px; margin-right: 6px; }
+.site-summary .ss-chip { background: #eef2f7; color: #334; border-radius: 999px; padding: 2px 10px; font-size: 12.5px; }
+.legal-view .site-bar { margin-top: 12px; padding-top: 12px; border-top: 1px dashed #d6dbe4; }
+.dot-legend { display: inline-flex; align-items: center; gap: 4px; margin-right: 12px; font-size: 12px; color: #556; }
+.dot-legend i, .rv .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.d-verified i, .rv .dot.d-verified { background: #2f9e5b; }
+.d-user i, .rv .dot.d-user { background: #2f6fd6; }
+.d-candidate i, .rv .dot.d-candidate { background: #e0a100; }
+.d-missing i, .rv .dot.d-missing { background: #d64545; }
+.rv { display: flex; flex-direction: column; gap: 14px; }
+.rv-sec { border: 1px solid #e1e5ec; border-radius: 10px; overflow: hidden; background: #fff; }
+.rv-sec h3 { margin: 0; padding: 8px 14px; font-size: 13px; letter-spacing: .02em; background: #f4f6fa; color: #2b3a55; border-bottom: 1px solid #e1e5ec; }
+.rv-row { display: grid; grid-template-columns: 170px 1fr; gap: 12px; padding: 10px 14px; border-bottom: 1px solid #f0f2f6; cursor: pointer; }
+.rv-row:last-child { border-bottom: none; }
+.rv-row:hover { background: #fafbfd; }
+.rv-row.selected { background: #f1f6ff; }
+.rv-row.rv-review { box-shadow: inset 3px 0 0 #7b5cd6; }
+.rv-label { display: flex; align-items: flex-start; gap: 8px; font-weight: 600; font-size: 13.5px; color: #1f2a3d; line-height: 1.35; flex-wrap: wrap; }
+.rv-label .dot { margin-top: 6px; }
+.rv-label small { display: block; width: 100%; padding-left: 16px; font-weight: 400; color: #8a93a3; font-size: 11.5px; order: 2; }
+.rv-body { min-width: 0; }
+.rv-content { font-size: 13.5px; line-height: 1.55; color: #1d2433; }
+.rv-content.clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.rv .rv-content b.num { color: #1d2433; font-weight: 700; }
+.rv-content strong.key { color: #0b3d91; }
+.rv-meta { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11.5px; color: #8a93a3; }
+.rv-meta .rv-law::before { content: "근거 "; color: #a9b0bd; }
+.rv-meta .rv-note { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-na { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 14px; background: #fafbfc; font-size: 12px; color: #6b7385; }
+.rv-na b { font-weight: 600; margin-right: 4px; }
+.na-chip { border: 1px solid #dde2ea; background: #fff; border-radius: 999px; padding: 1px 9px; font-size: 12px; color: #556; cursor: pointer; }
+@media (max-width: 900px) { .rv-row { grid-template-columns: 1fr; } }
