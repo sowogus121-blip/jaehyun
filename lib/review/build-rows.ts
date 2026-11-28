@@ -952,7 +952,10 @@ function applySetbackAnnex(rows: Map<string, ReviewRow>, review: SiteReviewResul
   const ITEM = "[가나다라마바사아자차카타파하]";
   const itemOf = (sec: string, re: RegExp) => {
     for (const m of sec.matchAll(new RegExp(`${ITEM}\\.?\\s*[^가나다라마바사아자차카타파하][\\s\\S]*?(?=\\s${ITEM}\\.?\\s+[가-힣「｢]|\\s\\d\\.\\s|$)`, "g"))) {
-      if (re.test(m[0].slice(0, 80))) return m[0].replace(new RegExp(`^${ITEM}\\.?\\s*`), "").trim();
+      // 항목 제목(첫 '•' 또는 '다만' 앞, 괄호 안 '…제외' 문구 빼고)에 용도명이 있어야 그 용도 항목
+      const body = m[0].replace(new RegExp(`^${ITEM}\\.?\\s*`), "");
+      const head = body.split(/\s*[•·]|\s다만|:/)[0].replace(/\([^)]*\)/g, "");
+      if (re.test(head)) return body.trim();
     }
     return null;
   };
