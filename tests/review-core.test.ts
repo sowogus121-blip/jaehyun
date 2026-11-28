@@ -368,7 +368,7 @@ describe("조문번호 표기", () => {
 
 describe("상위계획 미반영이면 규모검토 보류", () => {
   it("재정비촉진지구 포함 + 계획 미반영 → plan.override 미반영 · 시나리오 '보류'", () => {
-    const addr = "서울특별시 강동구 천호동 416-3";
+    const addr = "서울특별시 강동구 성내동 9999";
     const r = review({ address: addr, zone: "일반상업지역", area: 940, ordinances: ["서울특별시 도시계획 조례"] });
     r.siteFacts = { designations: [{ name: "재정비촉진지구", conflict: "포함", code: null }], roads: [], buildings: [], permits: [], land: null } as unknown as SiteReviewResult["siteFacts"];
     const rows = buildRows(site(addr), r);
@@ -377,5 +377,20 @@ describe("상위계획 미반영이면 규모검토 보류", () => {
     const res = runScenario({ params, scenario: defaultScenario("officetel", "o"), assumptions: DEFAULT_ASSUMPTIONS, site: site(addr) });
     expect(res.feasibility).toBe("hold");
     expect(res.units).toBeGreaterThan(0);
+  });
+
+  it("천호동 416-3: 천호·성내 결정조서 반영 → 반영 완료 · 120m·800% 적용", () => {
+    const addr = "서울특별시 강동구 천호동 416-3";
+    const r = review({ address: addr, zone: "일반상업지역", area: 913, ordinances: ["서울특별시 도시계획 조례"] });
+    r.siteFacts = { designations: [{ name: "재정비촉진지구", conflict: "포함", code: null }], roads: [], buildings: [], permits: [], land: null } as unknown as SiteReviewResult["siteFacts"];
+    const rows = buildRows(site(addr), r);
+    const ov = row(rows, "plan.override");
+    expect(ov.content).toContain("반영 완료");
+    expect(ov.content).toContain("재정비촉진계획");
+    expect(ov.content).not.toContain("미반영");
+    expect(ov.params?.planOverride).toBeUndefined();
+    const p = resolveParams(rows);
+    expect(p.far?.value).toBe(800);
+    expect(p.maxHeight?.value).toBe(120);
   });
 });
