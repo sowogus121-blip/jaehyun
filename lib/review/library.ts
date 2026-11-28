@@ -381,6 +381,107 @@ const seoulRentalRelax: LibraryEntry = {
   },
 };
 
+// ───────── 서울 강동구 천호·성내 재정비촉진지구 (존치관리구역 = 천호·성내 지구단위계획구역) ─────────
+// 원문: 서울특별시고시 제2026-393호(2026.7.9) 가구·획지 및 공동개발 결정조서(최신, 지구 전체 재게재)
+//       서울특별시고시 제2025-552호(2025.10.2) 건축물 용도·밀도 결정조서, 지구단위계획 시행지침, 결정도(획지 및 건축물 등에 관한 결정도)
+// 2026-393은 촉진사업 용적률·높이 '변경없음', 지구단위계획은 가구·획지·기반시설만 변경 → 용도·밀도·높이는 2025-552가 최신.
+const CHEONHO_GOSI_2026_URL = "https://www.eum.go.kr/web/gs/gv/gvGosiDet.jsp?seq=645457";
+const CHEONHO_GOSI_2025_URL = "https://www.gangdong.go.kr/web/newportal/bbs/b_111/151687";
+const cheonho2026 = (article: string, excerpt?: string, highlights?: string[]): SourceRef =>
+  ({ title: "서울특별시고시 제2026-393호 천호·성내 재정비촉진계획 결정(변경), 천호·성내 지구단위계획 결정(변경)", article, url: CHEONHO_GOSI_2026_URL, effectiveDate: "2026-07-09", excerpt, highlights, kind: "plan" });
+const cheonho2025 = (article: string, excerpt?: string, highlights?: string[]): SourceRef =>
+  ({ title: "서울특별시고시 제2025-552호 천호·성내 재정비촉진계획·지구단위계획 결정(변경) (결정조서·시행지침·결정도)", article, url: CHEONHO_GOSI_2025_URL, effectiveDate: "2025-10-02", excerpt, highlights, kind: "plan" });
+/** 결정도 색상 유형 (2025-552 획지 및 건축물 등에 관한 결정도 범례) */
+interface CheonhoType { far: [number, number, number]; ban: number; rec: string; bcr: number; height: number; relaxHeight?: number }
+const CHEONHO_TYPES: Record<string, CheonhoType> = {
+  "일반상업-B": { far: [800, 880, 1600], ban: 1, rec: "B", bcr: 60, height: 120 },
+};
+/** 결정조서·결정도로 직접 대조한 필지 (지번 → 가구·면적·유형) */
+const CHEONHO_LOTS: Record<string, { block: string; area: number; type: string; note: string }> = {
+  "천호동416-3": { block: "A4", area: 913, type: "일반상업-B", note: "필지분할선" },
+};
+const cheonhoKey = (address: string) => { const m = compact(address).match(/강동구천호동(\d+(?:-\d+)?)(?!\d)/); return m ? `천호동${m[1]}` : ""; };
+export function cheonhoBlockOf(address: string): string { return CHEONHO_LOTS[cheonhoKey(address)]?.block ?? ""; }
+
+const cheonhoSeongnae: LibraryEntry = {
+  id: "cheonho-seongnae-renewal",
+  title: "천호·성내 재정비촉진지구 존치관리구역 (천호·성내 지구단위계획)",
+  checkedAt: "2026-11-28",
+  match: (ctx) => !!CHEONHO_LOTS[cheonhoKey(ctx.address)],
+  rows: (ctx) => {
+    const lot = CHEONHO_LOTS[cheonhoKey(ctx.address)];
+    const t = CHEONHO_TYPES[lot.type];
+    const [base, allow, cap] = t.far;
+    const lotNo = cheonhoKey(ctx.address).replace("천호동", "");
+    return [{
+      id: "zone.renewal-promotion",
+      content: `천호·성내 재정비촉진지구 (포함) · 존치관리구역\n→ 촉진구역 아님. 천호·성내 지구단위계획(가구 ${lot.block})으로 건축 — 개별 건축 가능`,
+      law: "도시재정비 촉진을 위한 특별법 제12조·제13조, 서울특별시고시 제2026-393호",
+      note: "2026-393호 존치구역 '변경없음'(존치관리구역 214,617.1㎡, 763필지)",
+      status: "verified", missing: undefined,
+      sources: [cheonho2026("가구·획지 및 공동개발 결정(기정) 조서 (서울시보 p.192~193)", `천호동 ${lotNo} 대 ${lot.area.toFixed(1)} ${lot.note}`, [lotNo, lot.note])],
+    }, {
+      id: "zone.district-plan",
+      content: "천호·성내 지구단위계획구역 (포함) — 재정비촉진계획으로 결정\n· 용도·건폐율·용적률·높이는 '지구단위계획' 행에 반영",
+      law: "서울특별시고시 제2025-552호, 제2026-393호",
+      note: "결정조서·결정도 원문 대조 완료",
+      status: "verified", missing: undefined,
+      sources: [cheonho2026("지구단위계획구역 결정 조서(변경없음)", "천호·성내 지구단위계획구역 강동구 천호동 453 일대 275,519.9㎡", ["275,519.9"])],
+    }, {
+      id: "plan.district",
+      content: `천호·성내 지구단위계획구역 · 가구 ${lot.block} · 필지 ${lot.area.toLocaleString()}㎡\n${lot.note} 지정 — 분할된 부분을 도로로 기부채납하면 상한용적률 인센티브`,
+      law: "서울특별시고시 제2026-393호 가구·획지 및 공동개발 결정조서, 시행지침 제19조",
+      note: "필지분할선 부분은 공공시설(도로)로 기부채납하고 상한용적률 인센티브 적용(시행지침 제19조)",
+      status: "verified", missing: undefined,
+      sources: [cheonho2026(`가구 ${lot.block} 결정조서 (서울시보 p.193)`, `천호동 ${lotNo} 대 ${lot.area.toFixed(1)} ${lot.note}`, [lotNo, lot.note])],
+    }, {
+      id: "plan.use",
+      content: [
+        `불허용도 ${t.ban} (일반상업) — 조례 금지 용도 + 다음 용도 불허:`,
+        "· 공동주택만으로 짓는 건물: 불가 / **주거복합(공동주택 + 주거 외 용도)은 가능**",
+        "· 도시형생활주택 중 소형주택: 불허 — 단, 주차 0.8대/세대(전용 60㎡ 이하)·0.7대/세대(30㎡ 이하) 확보 시 허용",
+        "· 단독주택, 숙박(관광숙박 제외), 위락(투전기업소·카지노), 공장·창고·위험물·자동차관련(주차장 제외)·장례식장 등",
+        "· **오피스텔(업무시설): 허용**",
+        `권장용도 ${t.rec}(일반상업 이면부): 공연장·전시장, 소매시장(대규모점포)·상점, 업무(오피스텔 제외), 관광숙박 — 연면적 10% 이상 시 허용용적률 인센티브`,
+      ].join("\n"),
+      law: "서울특별시고시 제2025-552호 불허용도·권장용도 결정조서, 시행지침 제10조·제11조",
+      note: "주거복합 시 주거 외 용도 연면적 10% 이상·주거용 용적률 400% 이하(임대 추가 확보 시 600%) — 시행지침 제14조②, 서울시 도시계획 조례 별표 16",
+      status: "verified", missing: undefined,
+      params: { useApartment: "conditional", useUrban: "conditional", useOfficetel: "allowed", residentialFarCap: 400, nonResidentialMinRatio: 10, residentialFarCapRelaxed: 600 },
+      sources: [
+        cheonho2025("불허용도 결정(변경) 조서 1 (서울시보 p.640~641)", "「건축법 시행령」 별표1 제2호의 공동주택(주거용도 이외의 용도와 복합하는 경우 제외) … 도시형 생활주택 중 소형주택(전용 60㎡ 이하)은 불허용도로 하되 … 0.6대/세대 → 0.8대/세대 조성 시 허용", ["복합하는 경우 제외", "0.8대/세대"]),
+        cheonho2025("권장용도 결정(변경) 조서 B (서울시보 p.642)", "제2종근린생활시설 중 공연장 · 문화 및 집회시설 중 공연장, 전시장 · 판매시설 중 소매시장(대규모점포), 상점 · 업무시설(오피스텔 제외) · 숙박시설 중 관광숙박시설", ["업무시설(오피스텔 제외)"]),
+      ],
+    }, {
+      id: "plan.bcrfar",
+      content: `건폐율 ${t.bcr}% 이하\n용적률 기준 ${base}% / 허용 ${allow}% / 상한 ${cap.toLocaleString()}% (법적용적률 2배 이하)`,
+      law: "서울특별시고시 제2025-552호 결정도(획지 및 건축물 등에 관한 결정도) 범례, 시행지침 제13조·제14조",
+      note: "허용: 시행지침 제15조 인센티브 항목 이행 · 상한: 공공시설 등 제공(기부채납)·공개공지 등",
+      status: "verified", missing: undefined,
+      params: { bcr: t.bcr, far: base, relaxedFar: allow, relaxedFarOptions: [
+        { far: allow, label: "허용용적률", condition: "시행지침 제15조 허용 인센티브(권장용도·공개공지·친환경 등) 이행" },
+      ] },
+      sources: [cheonho2025("결정도 범례 (지구단위계획 결정도 p.14)", `${base}%/${allow}%/1,600% · 불허${t.ban}/권장${t.rec} · ${t.bcr}% · ${t.height}m`, [`${base}%/${allow}%/1,600%`, `${t.height}m`]),
+        cheonho2025("시행지침 제14조 용적률", "상업지역 내 주거복합건물 건축 시 주거용 외의 용도로 사용되는 부분의 면적은 전체 연면적의 10퍼센트(의무 비율) 이상 … 일반상업 800% 이하 880% 이하 400% 이하 600%", ["10퍼센트", "400%", "600%"])],
+    }, {
+      id: "plan.height",
+      content: `최고높이 ${t.height}m (가로구역별 최고높이와 같은 효력)\n도로사선(H=1.5D) 적용 안 함 · 기부채납 시 완화높이 = ${t.height}m × (1 + 제공면적/대지면적), 최대 ${Math.round(t.height * 1.2)}m`,
+      law: "서울특별시고시 제2025-552호 결정도, 시행지침 제17조",
+      note: "대공방어협조구역 해발 163m(지반+건축+옥탑) · 비행안전 제3구역(전술)은 군 협의 대상 — 지반고 약 43m 미만이면 120m가 먼저 걸림",
+      status: "verified", missing: undefined,
+      params: { maxHeight: t.height },
+      sources: [cheonho2025("시행지침 제17조 최고높이 및 완화높이", "본 지구단위계획에서 필지별로 정하는 높이는 건축법 제60조에 의한 가로구역별 최고높이와 같은 효력을 가진다 … 도로 사선제한(H = 1.5D 이하)을 적용하지 아니한다", ["가로구역별 최고높이와 같은 효력"])],
+    }, {
+      id: "plan.relax",
+      content: `용적률: 기준 ${base}% → 허용 ${allow}%(인센티브 항목 이행) → 상한 ${cap.toLocaleString()}%(기부채납·공개공지 등)\n주거복합 주거용 용적률: 400% → 임대주택 추가 확보 시 600%\n필지분할선 부분 도로 기부채납 시 상한용적률·완화높이 적용`,
+      law: "시행지침 제14조~제17조·제19조, 서울특별시 도시계획 조례 별표 16",
+      note: "임대주택 용적률 완화(조례 제51조제1항제1호)는 주거·준주거만 해당 → 일반상업 비해당",
+      status: "verified", missing: undefined,
+      sources: [cheonho2025("시행지침 제15조·제16조 상한용적률 인센티브", "공공시설등 제공 시 허용용적률 × [1+1.3×α토지 + (1.0~1.2)×α건축물 + 1.0×α현금]", ["1+1.3×α토지"])],
+    }];
+  },
+};
+
 // ───────── 의정부시 (사용자 법규검토표 기준) ─────────
 const UIJEONGBU_PLAN_URL = "https://www.law.go.kr/ordinSc.do?menuId=3&query=" + encodeURIComponent("의정부시 도시계획 조례");
 const UIJEONGBU_BUILDING_URL = "https://www.law.go.kr/ordinSc.do?menuId=3&query=" + encodeURIComponent("의정부시 건축 조례");
@@ -459,11 +560,12 @@ const uijeongbu2nd: LibraryEntry = {
   ],
 };
 
-export const LIBRARY: LibraryEntry[] = [seoulSemiIndustrial, seoulCommercialMixed, seoulRentalRelax, cheongjuCommercial, cheongjuParking, osongBiopolis, osong1Plan, uijeongbu2nd];
+export const LIBRARY: LibraryEntry[] = [seoulSemiIndustrial, seoulCommercialMixed, seoulRentalRelax, cheonhoSeongnae, cheongjuCommercial, cheongjuParking, osongBiopolis, osong1Plan, uijeongbu2nd];
 
 /** 결정조서 지번 대조로 획지를 자동 확정할 수 있는 구역의 획지번호 (없으면 "") */
 export function autoBlockOf(address: string): string {
-  return inCity({ address, zones: [], districtPlan: null, blockNo: "" }, "오송읍") ? osong1BlockOf(address) : "";
+  if (inCity({ address, zones: [], districtPlan: null, blockNo: "" }, "오송읍")) return osong1BlockOf(address);
+  return cheonhoBlockOf(address);
 }
 
 export function matchLibrary(ctx: LibraryContext): LibraryEntry[] {
