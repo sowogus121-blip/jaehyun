@@ -61,6 +61,8 @@ export interface RuleParams {
   relaxedFar?: number;          // % 완화 적용 시 상한
   /** 완화 단계별 용적률 후보 */
   relaxedFarOptions?: FarOption[];
+  /** 용도·용적률·높이를 정할 수 있는 상위계획이 걸려 있는데 결정내용을 아직 반영하지 못한 경우, 그 이름들 */
+  planOverride?: string;
   /** 주거복합 시 주거용 부분 용적률 상한(%) — 예: 서울 상업지역 별표 16 가목 400% */
   residentialFarCap?: number;
   /** 임대주택 추가 확보 시 주거용 부분 용적률 상한(%) — 예: 서울 일반상업 별표 16 나목 600% */

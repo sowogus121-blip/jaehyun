@@ -26,6 +26,7 @@ export const ROW_ORDER: Array<{ id: string; group: string; sub?: string; section
   { id: "site.road", group: "접도 조건", section: "site" },
   { id: "site.building", group: "기존 건축물", section: "site" },
   { id: "site.overlay", group: "중첩 규제", section: "site" },
+  { id: "plan.override", group: "상위계획 반영", section: "planning" },
   { id: "plan.district", group: "지구단위계획", section: "planning" },
   { id: "plan.use", group: "건축행위 가능 여부", section: "planning" },
   { id: "plan.bcrfar", group: "건폐율 / 용적률", section: "planning" },
@@ -854,6 +855,38 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
       content: zdp.content.split("\n").filter((l) => !l.startsWith("· 확인:")).join("\n") + `\n· 원문 확인: ${dRow!.content.split("\n")[0]}\n· 용도·건폐율·용적률·높이는 '지구단위계획' 행에 반영`,
       note: `${planSrc.title} 원문 대조 완료`, status: "verified", sources: [planSrc, ...zdp.sources], missing: undefined });
   }
+  // ── 상위계획 반영 여부: 용도·용적률·높이를 정할 수 있는 계획이 걸려 있는데 결정내용이 아직 반영되지 않았으면 규모검토를 '보류' ──
+  {
+    const OVERRIDE: Record<string, string> = {
+      "zone.district-plan": "지구단위계획", "zone.renewal-promotion": "재정비촉진계획", "zone.redevelopment": "정비계획",
+      "zone.small-scale": "소규모주택정비 관리계획", "zone.public-housing-district": "공공주택지구 지구계획", "zone.housing-site": "택지개발 지구단위계획",
+      "zone.urban-development": "도시개발 실시계획", "zone.industrial-complex": "산업단지계획", "zone.aging-new-town": "노후계획도시 특별정비계획", "zone.station-area": "역세권개발계획",
+    };
+    const viaDistrict = new Set(["zone.district-plan", "zone.housing-site", "zone.urban-development", "zone.industrial-complex", "zone.public-housing-district"]);
+    const dPlan = rows.get("plan.district");
+    const districtDone = !!dPlan && (dPlan.status === "verified" || dPlan.status === "user") && !!rows.get("plan.bcrfar") && ["verified", "user"].includes(rows.get("plan.bcrfar")!.status);
+    const open: string[] = [], done: string[] = [];
+    for (const [id, label] of Object.entries(OVERRIDE)) {
+      const zr = rows.get(id);
+      if (!zr) continue;
+      const resolved = zr.status === "verified" || zr.status === "user" || (viaDistrict.has(id) && districtDone);
+      (resolved ? done : open).push(label);
+    }
+    if (open.length || done.length) {
+      put({
+        id: "plan.override",
+        content: open.length
+          ? `미반영: ${open.join(", ")}\n→ 이 계획이 용도·용적률·높이를 따로 정할 수 있어, 아래 조례 기준 수치는 참고값 · 규모검토는 '보류'로 표시${done.length ? `\n반영 완료: ${done.join(", ")}` : ""}`
+          : `반영 완료: ${done.join(", ")}`,
+        law: "국토계획법 제52조 · 도시재정비법 제13조 · 도시정비법 등 (개별 계획 우선)",
+        note: open.length ? "검토요망: 결정고시에서 대상 필지의 구역 구분(촉진구역·존치관리구역 등)과 건축기준을 찾아 반영하면 보류가 풀림" : "",
+        status: "verified",
+        params: open.length ? { planOverride: open.join(", ") } : undefined,
+        sources: [],
+      });
+    }
+  }
+
   const useRow = rows.get("plan.use");
   const relax = rows.get("plan.relax");
   if (relax && useRow && (useRow.status === "verified" || useRow.status === "user") && useRow.params?.useApartment === "prohibited" && useRow.params?.useUrban === "prohibited") {
