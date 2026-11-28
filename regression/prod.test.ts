@@ -64,6 +64,7 @@ describe("운영 회귀검토", () => {
         log(`- 결정고시: ${dec.status} · ${Math.round((Date.now() - t1) / 1000)}s · 검색어 ${dec.keywords.join(",")} · 가구 ${dec.parcel ? `${dec.parcel.label}-${dec.parcel.block}-${dec.parcel.lot} ${dec.parcel.area}㎡ (${dec.parcel.gosi.gosiNo})` : "-"} · 결정 ${dec.rule ? `${dec.rule.use ?? ""} ${dec.rule.bcr}%/${dec.rule.far}% 높이 ${dec.rule.height} (${dec.rule.gosi.gosiNo})` : "-"}${dec.error ? " · 오류 " + dec.error : ""}`);
         log(`  - 확인 고시: ${dec.checked.map((c) => `${c.gosiNo}(${c.date}) ${c.parcel ? "지번O" : "지번X"}/${c.rule}`).join(" | ")}`);
       }
+      for (const c of (data.collected ?? []).filter((c) => /주거복합/.test(c.article))) log(`  · MIXED ${c.title} ${c.article}: ${c.text.replace(/\s+/g, " ").slice(0, 3000)}`);
       let p = newProject({ address, extraParcels: parcelAddresses, business: "lh-purchase", uses: ["apartment", "urban", "officetel"], supplies: ["youth"] });
       p = applyReview(p, data);
       const rows = p.rows;
