@@ -362,7 +362,10 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
   put({
     id: "plan.use",
     content: annexVerdict ? [
-      `· 공동주택·도시형생활주택: ${annexVerdict.useApartment === "allowed" ? "허용" : annexVerdict.useApartment === "conditional" ? "조건부" : annexVerdict.useApartment === "prohibited" ? "불가" : "확인 필요"}${aptHit[0] ? ` — ${aptHit[0].slice(0, 160)}` : ""}`,
+      // '건축할 수 없는 건축물'에 "공동주택(…복합된 것은 제외)"이 있으면: 공동주택만 짓는 건물은 불가, 주거복합은 가능
+      annexBan && aptHit[0] && /복합된\s*것은\s*제외/.test(aptHit[0])
+        ? `· 공동주택·도시형생활주택만으로 짓는 건물: 불가\n· 주거복합(공동주택 + 주거 외 용도)으로 지으면 가능 — ${useAnnex!.article.split(" · ")[0]}: ${aptHit[0].slice(0, 140)}`
+        : `· 공동주택·도시형생활주택: ${annexVerdict.useApartment === "allowed" ? "허용" : annexVerdict.useApartment === "conditional" ? "조건부" : annexVerdict.useApartment === "prohibited" ? "불가" : "확인 필요"}${aptHit[0] ? ` — ${aptHit[0].slice(0, 160)}` : ""}`,
       `· 오피스텔(업무시설): ${annexVerdict.useOfficetel === "allowed" ? "허용" : annexVerdict.useOfficetel === "conditional" ? "조건부(바닥면적·층수 제한 확인)" : annexVerdict.useOfficetel === "prohibited" ? "불가" : "확인 필요"}${offHitStrict[0] ? ` — ${offHitStrict[0].slice(0, 120)}` : ""}`,
     ].join("\n") : zone
       ? uses.map((u) => `· ${USE_SHORT[u]}: ${zone.zone} 건축제한 별표에서 허용 여부 확인`).join("\n")

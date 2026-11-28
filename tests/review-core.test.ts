@@ -308,3 +308,35 @@ describe("서울 자치구 대상지의 도시계획 조례", () => {
     expect(use.law).not.toContain("강동구 도시계획 조례");
   });
 });
+
+describe("서울 일반상업지역 주거복합 (별표 16)", () => {
+  const addr = "서울특별시 강동구 천호동 416-3";
+  const r = review({ address: addr, zone: "일반상업지역", area: 940, ordinances: ["서울특별시 도시계획 조례"] });
+  it("공동주택 단독 불가·주거복합 가능을 분명히 쓰고, 주거 400%/임대 600%·비주거 10%를 규모검토에 넘긴다", () => {
+    const rows = buildRows(site(addr), r);
+    expect(row(rows, "plan.use").content).toContain("공동주택·도시형생활주택만으로 짓는 건물: 불가");
+    expect(row(rows, "plan.use").content).toContain("주거복합");
+    const params = resolveParams(rows);
+    expect(params.residentialFarCap?.value).toBe(400);
+    expect(params.residentialFarCapRelaxed?.value).toBe(600);
+    expect(params.nonResidentialMinRatio?.value).toBe(10);
+    expect(row(rows, "plan.relax").content).toContain("600%");
+  });
+  it("공동주택 시나리오는 주거 400% 기준으로 산정되고 비주거 면적이 계산식에 나온다", () => {
+    const rows = buildRows(site(addr), r);
+    const params = { ...resolveParams(rows), far: { value: 800, label: "", rowId: "x", status: "verified" }, bcr: { value: 60, label: "", rowId: "x", status: "verified" } } as ReturnType<typeof resolveParams>;
+    const res = runScenario({ params, scenario: defaultScenario("apartment", "a"), assumptions: DEFAULT_ASSUMPTIONS, site: site(addr) });
+    expect(res.farApplied).toBe(400);
+    expect(res.farLabel).toContain("주거복합");
+    expect(res.formulas.join(" ")).toContain("비주거 연면적");
+  });
+});
+
+describe("서울 주거지역 임대주택 용적률 완화 (제51조)", () => {
+  it("제2종일반주거 200% → 240/230/220%", () => {
+    const addr = "서울특별시 강동구 천호동 100";
+    const rows = buildRows(site(addr), review({ address: addr, zone: "제2종일반주거지역", area: 500 }));
+    const opts = resolveParams(rows).relaxedFarOptions?.value as Array<{ far: number }>;
+    expect(opts.map((o) => o.far)).toEqual([240, 230, 220]);
+  });
+});

@@ -313,6 +313,74 @@ const osong1Plan: LibraryEntry = {
   },
 };
 
+// ───────── 서울특별시 상업지역 주거복합 · 주거지역 임대주택 용적률 완화 ─────────
+// 원문: 서울특별시 도시계획 조례(시행 2026.7.13) 제33조·제48조·제50조제1호·제51조제1항제1호, 별표 9, 별표 16(개정 2025.5.19)
+const seoulOrd = (article: string, excerpt?: string, highlights?: string[]): SourceRef =>
+  ({ title: "서울특별시 도시계획 조례", article, url: SEOUL_PLAN_URL, effectiveDate: "2026-07-13", excerpt, highlights, kind: "ordinance" });
+const SEOUL_COMMERCIAL_FAR: Record<string, number> = { 중심상업지역: 1000, 일반상업지역: 800, 근린상업지역: 600 };
+const seoulDowntown = (ctx: LibraryContext) => inCity(ctx, "종로구", "서울특별시중구");
+const seoulCommercialMixed: LibraryEntry = {
+  id: "seoul-commercial-mixed",
+  title: "서울특별시 상업지역 주거복합 (도시계획 조례 제50조제1호, 별표 16)",
+  checkedAt: "2026-11-28",
+  match: (ctx) => inCity(ctx, "서울특별시", "서울시") && ctx.zones.length === 1 && compact(ctx.zones[0]) in SEOUL_COMMERCIAL_FAR,
+  rows: (ctx) => {
+    const zone = compact(ctx.zones[0]);
+    const far = SEOUL_COMMERCIAL_FAR[zone];
+    const annexNo = zone === "중심상업지역" ? 8 : zone === "일반상업지역" ? 9 : 10;
+    // 별표 16 나목: 중심상업·서울도심 제외 일반상업 600%. 서울도심(종로·중구) 일반상업은 500% — 그 외 상업지역은 가목 400%만
+    const relaxedCap = zone === "일반상업지역" && !seoulDowntown(ctx) ? 600 : null;
+    return [{
+      id: "plan.use",
+      content: [
+        `· 공동주택·도시형생활주택만으로 짓는 건물: 불가 (별표 ${annexNo} 건축할 수 없는 건축물)`,
+        `· 주거복합(공동주택 + 주거 외 용도)으로 지으면 가능: 주거 외 용도 연면적 10% 이상(오피스텔 등 준주택은 주거 외 용도로 안 침), 주거용 부분 용적률 400% 이하${relaxedCap ? ` (임대주택 추가 확보 시 ${relaxedCap}%)` : ""}`,
+        "· 오피스텔(업무시설): 허용",
+      ].join("\n"),
+      law: `서울특별시 도시계획 조례 제33조, 별표 ${annexNo}·별표 16, 제50조제1호`,
+      note: `별표 ${annexNo} '공동주택(별표 16에 따라 공동주택과 주거용 외의 용도가 복합된 것은 제외한다)'는 공동주택 단독은 금지하고 주거복합은 금지 대상에서 뺀다는 뜻`,
+      status: "verified",
+      params: { useApartment: "conditional", useUrban: "conditional", useOfficetel: "allowed", residentialFarCap: 400, nonResidentialMinRatio: 10, ...(relaxedCap ? { residentialFarCapRelaxed: relaxedCap } : {}) },
+      sources: [
+        seoulOrd(`별표 ${annexNo}`, "「건축법 시행령」 별표 1 제2호의 공동주택(별표 16에 따라 공동주택과 주거용 외의 용도가 복합된 것은 제외한다)", ["복합된 것은 제외한다"]),
+        seoulOrd("별표 16 제1호·제2호가목", "주거용 외의 용도로 사용되는 부분의 면적(부대시설의 면적을 포함한다)은 전체 연면적의 10퍼센트(의무 비율) 이상 … 주거용으로 사용되는 부분의 용적률(주거용 부대시설의 용적률을 포함한다)은 400퍼센트 이하", ["10퍼센트", "400퍼센트 이하"]),
+      ],
+    }, {
+      id: "plan.relax",
+      content: relaxedCap
+        ? `주거복합: 임대주택 추가 확보 시 주거용 용적률 400% → ${relaxedCap}% (늘어나는 용적률의 1/2을 임대주택으로) · 전체 용적률은 ${far}% 이내\n임대주택 용적률 완화(제51조제1항제1호)는 주거지역·준주거지역만 해당 → ${zone} 비해당`
+        : `주거복합 주거용 용적률 400% (별표 16 가목) · 임대 확보에 따른 주거용 상향(나목)은 ${zone === "중심상업지역" ? "중심상업지역 제외" : "서울도심 일반상업(500%)·근린상업에 해당하는지에 따름"}\n임대주택 용적률 완화(제51조제1항제1호)는 주거지역·준주거지역만 해당`,
+      law: "서울특별시 도시계획 조례 별표 16 제2호나목, 제51조제1항제1호",
+      note: "위원회 인정 용도 도입·재정비촉진지구 등(별표 16 다·라목)은 심의 사항이라 자동 적용하지 않음",
+      status: "verified",
+      sources: [seoulOrd("별표 16 제2호나목", "임대주택 추가 확보 시(증가하는 용적률의 2분의1에 해당하는 용적률) 주거용으로 사용되는 부분의 용적률은 중심상업지역 및 서울도심을 제외한 일반상업지역은 600퍼센트 이하", ["600퍼센트 이하"])],
+    }];
+  },
+};
+
+const SEOUL_RESIDENTIAL_FAR: Record<string, number> = { 제1종전용주거지역: 100, 제2종전용주거지역: 120, 제1종일반주거지역: 150, 제2종일반주거지역: 200, 제3종일반주거지역: 250, 준주거지역: 400 };
+const seoulRentalRelax: LibraryEntry = {
+  id: "seoul-rental-relax",
+  title: "서울특별시 임대주택 용적률 완화 (도시계획 조례 제51조제1항제1호)",
+  checkedAt: "2026-11-28",
+  match: (ctx) => inCity(ctx, "서울특별시", "서울시") && ctx.zones.length === 1 && compact(ctx.zones[0]) in SEOUL_RESIDENTIAL_FAR,
+  rows: (ctx) => {
+    const zone = compact(ctx.zones[0]);
+    const base = SEOUL_RESIDENTIAL_FAR[zone];
+    const opt = (pct: number, years: number) => ({ far: Math.round(base * (1 + pct / 100)), label: `임대의무 ${years}년 이상`, condition: `공공·민간임대주택 추가 건설, 임대의무기간 ${years}년 이상 (제48조 용적률 ${base}%의 ${pct}% 가산)` });
+    const options = [opt(20, 20), opt(15, 10), opt(10, 5)];
+    return [{
+      id: "plan.relax",
+      content: `${zone} 기본 ${base}% → 임대주택 추가 건설 시\n· 임대의무 20년 이상: ${options[0].far}%\n· 10년 이상: ${options[1].far}%\n· 5년 이상: ${options[2].far}%`,
+      law: "서울특별시 도시계획 조례 제51조제1항제1호 (영 제85조제3항제1호)",
+      note: ctx.districtPlan ? "지구단위계획구역은 계획에서 정한 용적률이 우선" : "LH 매입임대(공공주택 특별법 공공임대) 해당 시 적용",
+      status: "verified",
+      params: { relaxedFarOptions: options, relaxedFar: options[0].far },
+      sources: [seoulOrd("제51조제1항제1호", "가.임대의무기간이 20년 이상인 경우: 제48조에 따른 용적률의 20퍼센트 나.임대의무기간이 10년 이상인 경우: 제48조에 따른 용적률의 15퍼센트 다.임대의무기간이 5년 이상인 경우: 제48조에 따른 용적률의 10퍼센트", ["20퍼센트", "15퍼센트", "10퍼센트"])],
+    }];
+  },
+};
+
 // ───────── 의정부시 (사용자 법규검토표 기준) ─────────
 const UIJEONGBU_PLAN_URL = "https://www.law.go.kr/ordinSc.do?menuId=3&query=" + encodeURIComponent("의정부시 도시계획 조례");
 const UIJEONGBU_BUILDING_URL = "https://www.law.go.kr/ordinSc.do?menuId=3&query=" + encodeURIComponent("의정부시 건축 조례");
@@ -391,7 +459,7 @@ const uijeongbu2nd: LibraryEntry = {
   ],
 };
 
-export const LIBRARY: LibraryEntry[] = [seoulSemiIndustrial, cheongjuCommercial, cheongjuParking, osongBiopolis, osong1Plan, uijeongbu2nd];
+export const LIBRARY: LibraryEntry[] = [seoulSemiIndustrial, seoulCommercialMixed, seoulRentalRelax, cheongjuCommercial, cheongjuParking, osongBiopolis, osong1Plan, uijeongbu2nd];
 
 /** 결정조서 지번 대조로 획지를 자동 확정할 수 있는 구역의 획지번호 (없으면 "") */
 export function autoBlockOf(address: string): string {

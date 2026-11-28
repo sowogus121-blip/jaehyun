@@ -61,6 +61,12 @@ export interface RuleParams {
   relaxedFar?: number;          // % 완화 적용 시 상한
   /** 완화 단계별 용적률 후보 */
   relaxedFarOptions?: FarOption[];
+  /** 주거복합 시 주거용 부분 용적률 상한(%) — 예: 서울 상업지역 별표 16 가목 400% */
+  residentialFarCap?: number;
+  /** 임대주택 추가 확보 시 주거용 부분 용적률 상한(%) — 예: 서울 일반상업 별표 16 나목 600% */
+  residentialFarCapRelaxed?: number;
+  /** 주거복합 시 주거 외 용도 최소 비율(전체 연면적 대비 %, 준주택 제외) */
+  nonResidentialMinRatio?: number;
   maxFloors?: number;           // 층
   maxHeight?: number;           // m
   landscapeRatio?: number;      // % of site
