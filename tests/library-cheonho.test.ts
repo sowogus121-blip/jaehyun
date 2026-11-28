@@ -21,6 +21,7 @@ describe("천호·성내 재정비촉진지구 존치관리구역 (천호동 416
     expect(get("plan.bcrfar").params).toMatchObject({ bcr: 60, far: 800, relaxedFar: 880 });
     expect(get("plan.height").params).toMatchObject({ maxHeight: 120 });
     expect(get("plan.use").params).toMatchObject({ useApartment: "conditional", useOfficetel: "allowed", residentialFarCap: 400, nonResidentialMinRatio: 10 });
+    expect(get("park.urban").params?.parkingUrbanTiers).toEqual([{ maxArea: 30, ratio: 0.7 }, { maxArea: 60, ratio: 0.8 }]);
     expect(get("zone.renewal-promotion").status).toBe("verified");
     expect(get("zone.renewal-promotion").content).toContain("존치관리구역");
   });
