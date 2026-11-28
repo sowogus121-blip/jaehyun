@@ -153,3 +153,8 @@ export function keySentencesFor(text: string, keywords: string[], max = 3, zone?
   scored.sort((a, b) => b.score - a.score || a.i - b.i);
   return scored.slice(0, max).sort((a, b) => a.i - b.i).map((x) => x.p.length > 320 ? x.p.slice(0, 320) : x.p);
 }
+
+/** 자치법규 조문번호 코드(예: 제006702,006702조·제005100조)를 사람이 읽는 표기(제67조의2·제51조)로 */
+export function prettyArticle(text: string): string {
+  return text.replace(/제\s*(\d{4})(\d{2})(?:\s*,\s*\d{6})*\s*조/g, (_m, n: string, b: string) => `제${Number(n)}조${Number(b) ? "의" + Number(b) : ""}`);
+}

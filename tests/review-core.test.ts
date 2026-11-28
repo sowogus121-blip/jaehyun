@@ -356,3 +356,12 @@ describe("해당하는 것만 간결하게", () => {
     expect(sb).not.toContain("공장");
   });
 });
+
+import { prettyArticle } from "../lib/report/format";
+describe("조문번호 표기", () => {
+  it("자치법규 조문 코드를 제n조의m으로", () => {
+    expect(prettyArticle("청주시 도시계획 조례 제006702,006702조 · 경제자유구역")).toBe("청주시 도시계획 조례 제67조의2 · 경제자유구역");
+    expect(prettyArticle("서울특별시 도시계획 조례 제005100,005100조")).toBe("서울특별시 도시계획 조례 제51조");
+    expect(prettyArticle("건축법 제61조제2항")).toBe("건축법 제61조제2항");
+  });
+});
