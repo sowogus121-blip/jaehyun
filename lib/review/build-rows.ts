@@ -923,7 +923,12 @@ function tidyRows(rows: Map<string, ReviewRow>) {
       .replace(/(\d)천㎡/g, "$1,000㎡").replace(/\s*•\s*/g, " · ")
       .replace(/([^\n\d])(\d{1,2}\.\s*(?:[가-힣]))/g, (m, a, b) => /[가-힣)\]%㎡m]$/.test(a) ? `${a}\n· ${b}` : m)
       .replace(/[ \t]{2,}/g, " ");
-    const lines = t.split("\n").map((l) => l.trim()).filter(Boolean)
+    let lines0 = t.split("\n").map((l) => l.trim()).filter(Boolean)
+      // 조문 제목만 있는 줄, '2. 단지형 연립주택 연립주택.' 같은 정의 잔여 줄은 뺀다
+      .filter((l) => !/^·?\s*제\d+조(?:의\d+)?\s*\([^)]*\)\s*$/.test(l) && !(/^·?\s*\d\.\s/.test(l) && l.replace(/[\s·.]/g, "").length < 16) && !/^·?\s*\d\.\s*삭제\s*·?$/.test(l));
+    // 사업계획승인 대상: 공동주택 관련 항목만
+    if (id === "type.approval") { const apt = lines0.filter((l) => !/단독주택/.test(l)); if (apt.length) lines0 = apt; }
+    const lines = lines0
       .map((l) => l.length > 150 ? l.slice(0, 148).replace(/\s\S*$/, "") + " …" : l);
     const capped = lines.length > 6 ? [...lines.slice(0, 6), `… 외 ${lines.length - 6}개 항목 (근거 보기에서 원문)`] : lines;
     t = capped.join("\n");
