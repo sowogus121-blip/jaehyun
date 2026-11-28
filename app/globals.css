@@ -373,3 +373,4 @@ select.add-menu option { color: var(--ink); background: #fff; }
   .tv-opts { flex-wrap: wrap; }
   .panel-head { flex-wrap: wrap; gap: 8px; }
 }
+strong.key { font-weight: 700; color: var(--ink, #111); }

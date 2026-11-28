@@ -6,8 +6,10 @@ import type { RowStatus } from "@/lib/review/types";
 import { STATUS_LABEL } from "@/lib/review/types";
 
 export function Emph({ text }: { text: string }) {
+  // **굵게** 표시(주로 보는 용도 강조) + 숫자 강조
+  const nums = (t: string, k: string) => emphasizeNumbers(t).map((r, j) => r.emphasis ? <b className="num" key={k + j}>{r.text}</b> : <span key={k + j}>{r.text}</span>);
   return <>{text.split("\n").map((line, i) => (
-    <span className="line" key={i}>{emphasizeNumbers(line).map((r, j) => r.emphasis ? <b className="num" key={j}>{r.text}</b> : <span key={j}>{r.text}</span>)}</span>
+    <span className="line" key={i}>{line.split(/\*\*(.+?)\*\*/).map((part, j) => j % 2 ? <strong className="key" key={j}>{nums(part, `${j}-`)}</strong> : <span key={j}>{nums(part, `${j}-`)}</span>)}</span>
   ))}</>;
 }
 

@@ -14,7 +14,7 @@ const ALL_BORDERS = { top: BORDER, left: BORDER, bottom: BORDER, right: BORDER }
 const BASE_FONT = { name: "맑은 고딕", size: 10 };
 
 function rich(text: string) {
-  return { richText: emphasizeNumbers(text).map((r) => ({ text: r.text, font: { ...BASE_FONT, ...(r.emphasis ? { color: { argb: "FFE60012" } } : {}) } })) };
+  return { richText: emphasizeNumbers(text.replace(/\*\*/g, "")).map((r) => ({ text: r.text, font: { ...BASE_FONT, ...(r.emphasis ? { color: { argb: "FFE60012" } } : {}) } })) };
 }
 function lineCount(text: string, width: number) {
   return text.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil((line.length * 1.9) / width)), 0);

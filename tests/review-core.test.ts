@@ -340,3 +340,19 @@ describe("서울 주거지역 임대주택 용적률 완화 (제51조)", () => {
     expect(opts.map((o) => o.far)).toEqual([240, 230, 220]);
   });
 });
+
+describe("해당하는 것만 간결하게", () => {
+  const addr = "서울특별시 강동구 천호동 416-3";
+  const annexText = "[별표 4] 대지의 공지기준 1. 건축선으로부터 건축물까지 띄어야 하는 거리 대상 건축물 가. 해당 용도로 쓰는 바닥면적의 합계가 500제곱미터 이상인 공장 • 준공업지역 : 1미터 이상 마. 공동주택 • 아파트 : 3미터 이상 단,도시형생활주택(아파트형)은 2미터 이상 • 연립주택 : 2미터 이상 • 다세대주택 : 1미터 이상 2. 인접대지경계선으로부터 건축물까지 띄어야 하는 거리 가. 전용주거지역에 건축하는 건축물 (공동주택 제외) • 1미터 이상 라. 공동주택 다만, 상업지역에 건축하는 공동주택으로서 스프링클러나 그 밖에 이와 비슷한 자동식 소화설비를 설치한 공동주택은 제외한다. • 아파트 : 3미터 이상 단, 도시형생활주택(아파트형)은 2미터 이상 • 연립주택 : 1.5미터 이상 • 다세대주택 : 1미터 이상";
+  it("일반상업지역: 채광·인동거리 해당 없음, 대지안의공지는 공동주택·오피스텔만 굵게", () => {
+    const r = review({ address: addr, zone: "일반상업지역", area: 940, ordinances: ["서울특별시 건축 조례"] });
+    r.collected = [{ topic: "조례 별표", rowId: "bld.setback", title: "서울특별시 건축 조례", url: "https://law.go.kr", effectiveDate: null, article: "별표 4 · 대지의 공지기준", text: annexText, kind: "ordinance" }] as SiteReviewResult["collected"];
+    const rows = buildRows(site(addr), r);
+    expect(row(rows, "bld.spacing").content).toContain("해당 없음");
+    const sb = row(rows, "bld.setback").content;
+    expect(sb).toContain("**공동주택** 아파트 : 3m");
+    expect(sb).toContain("스프링클러 등 설치 시 적용 제외");
+    expect(sb).toContain("**오피스텔(업무시설)**");
+    expect(sb).not.toContain("공장");
+  });
+});
