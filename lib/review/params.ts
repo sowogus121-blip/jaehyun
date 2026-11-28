@@ -25,7 +25,7 @@ export const PARAM_LABEL: Record<ParamKey, string> = {
   lhMechApartment: "LH 기계식 인수(공동주택)", lhMechUrban: "LH 기계식 인수(도생)", lhMechOfficetel: "LH 기계식 인수(오피스텔)",
   lhMechMaxPercent: "LH 기계식 최대비율(%)", lhParking03: "LH 0.3대 특례", lhParking03MaxArea: "0.3대 특례 전용면적 상한(㎡)", transitReview: "역세권 500m 판정",
   lhMinHomes: "LH 최소 매입 호수", lhCommunityThreshold: "LH 커뮤니티 기준 세대수", lhCommunitySqmPerHome: "LH 커뮤니티 ㎡/세대", approvalThreshold: "사업계획승인 대상 세대수",
-  publicOpenSpaceRatio: "공개공지 비율(%)",
+  publicOpenSpaceRatio: "공개공지 비율(%)", planOverride: "미반영 상위계획",
 };
 
 export const NUMERIC_PARAMS: ParamKey[] = [

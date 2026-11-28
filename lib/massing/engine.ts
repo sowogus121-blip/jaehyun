@@ -9,7 +9,7 @@ import type { ResolvedParams } from "../review/params";
 import type { Assumptions, BusinessType, FarOption, ParkingTier, Scenario, SiteInput, UnitType, UseKind, UseVerdict } from "../review/types";
 import { USE_SHORT, UNIT_WORD } from "../review/types";
 
-export type Feasibility = "ok" | "conditional" | "review" | "blocked" | "insufficient";
+export type Feasibility = "ok" | "conditional" | "review" | "hold" | "blocked" | "insufficient";
 
 export interface TypeResult {
   type: UnitType;
@@ -197,6 +197,10 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
     conditions.push(`주거복합으로만 가능: 주거 외 용도(근린·판매·업무 등, 오피스텔 제외)를 연면적의 ${nonResPct}% 이상 배치`);
     if (useRelaxedCap) conditions.push(`주거용 ${resCapRelaxed}%는 임대주택 추가 확보 시: 증가 용적률(${resCap}%→${resCapRelaxed}%)의 1/2을 임대주택으로`);
   }
+
+  // 상위계획(지구단위계획·재정비촉진계획 등) 결정내용이 반영되지 않았으면 아래 수치는 조례 기준 참고값 → '보류'
+  const planOverride = params.planOverride?.value as string | undefined;
+  if (planOverride) conditions.unshift(`보류: ${planOverride} 결정내용 미반영 — 아래 수치는 조례 일반기준 참고값 (계획이 용도·용적률·높이를 다르게 정할 수 있음)`);
 
   const useVerdict = params[keys.use]?.value as UseVerdict | undefined;
   if (useVerdict === "prohibited") blockers.push(`${USE_SHORT[scenario.use]}: 법규상 허용되지 않는 용도 (규모검토 대상 제외)`);
@@ -397,7 +401,7 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
 
   const approvalN = params.approvalThreshold?.value as number | undefined;
   if (approvalN && scenario.use !== "officetel" && units >= approvalN) warnings.push(`주택법 사업계획승인 대상 (${units}${word} ≥ ${approvalN}세대 기준) → 주택건설기준(소음·부대복리·주차 등) 전면 적용`);
-  const feasibility: Feasibility = blockers.length ? "blocked" : conditions.some((c) => c.startsWith("검토요망")) ? "review" : conditions.length ? "conditional" : "ok";
+  const feasibility: Feasibility = blockers.length ? "blocked" : planOverride ? "hold" : conditions.some((c) => c.startsWith("검토요망")) ? "review" : conditions.length ? "conditional" : "ok";
   return {
     scenario, feasibility, blockers, conditions, missing, warnings, formulas, checks,
     siteArea: A, bcrLimit: bcrV, farApplied: farV, farMode: scenario.farMode, farLabel,
@@ -441,5 +445,5 @@ export function summaryRows(res: ScenarioResult): Array<[string, string]> {
 }
 
 export const FEASIBILITY_LABEL: Record<Feasibility, string> = {
-  ok: "법규 충족", conditional: "조건부", review: "검토요망", blocked: "불가", insufficient: "근거 부족",
+  ok: "법규 충족", conditional: "조건부", review: "검토요망", hold: "보류(상위계획 미반영)", blocked: "불가", insufficient: "근거 부족",
 };
