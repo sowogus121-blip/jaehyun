@@ -159,7 +159,10 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
     const confirmedFar = relaxed ?? confirmedOptions.find((o) => o.far === scenario.relaxedFar)?.far;
     const pickedOption = options.find((o) => o.far === scenario.relaxedFar) ?? options.find((o) => o.far === (relaxed ?? candidates?.relaxedFar?.value)) ?? options[0];
     const value = scenario.relaxedFar ?? relaxed ?? (candidates?.relaxedFar?.value as number | undefined) ?? pickedOption?.far;
-    if (value === undefined) missing.push("완화 용적률 (완화 요건 확인 후 법규검토표에서 확정)");
+    if (value === undefined && scenario.use !== "officetel" && params.residentialFarCapRelaxed?.value !== undefined) {
+      // 주거복합 임대 확보 완화: 전체 용적률은 기본값 그대로, 주거용 부분 상한만 올라간다 (아래 주거복합 처리)
+      farApplied = baseFar;
+    } else if (value === undefined) missing.push("완화 용적률 (완화 요건 확인 후 법규검토표에서 확정)");
     else {
       farApplied = value;
       const opt = options.find((o) => o.far === value);
@@ -175,6 +178,24 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
       farLabel = `지정 ${scenario.customFar}%`;
       conditions.push(`검토자 지정 용적률 ${scenario.customFar}% (근거는 법규검토표 비고에 기록 필요)`);
     }
+  }
+
+  // 상업지역 주거복합(공동주택+주거 외 용도): 주거용 부분 용적률 상한과 비주거 최소비율 (예: 서울 별표 16)
+  const resCap = params.residentialFarCap?.value as number | undefined;
+  const resCapRelaxed = params.residentialFarCapRelaxed?.value as number | undefined;
+  const nonResPct = (params.nonResidentialMinRatio?.value as number | undefined) ?? 0;
+  let mixedNote: { resFar: number; totalFar: number; nonResPct: number } | null = null;
+  if (scenario.use !== "officetel" && resCap !== undefined && farApplied !== undefined) {
+    const useRelaxedCap = scenario.farMode === "relaxed" && resCapRelaxed !== undefined;
+    const cap = useRelaxedCap ? resCapRelaxed! : resCap;
+    const totalCap = scenario.farMode === "relaxed" && !useRelaxedCap ? farApplied : (baseFar ?? farApplied);
+    const resFar = Math.min(cap, farApplied, totalCap * (1 - nonResPct / 100));
+    const totalFar = Math.min(totalCap, nonResPct < 100 ? resFar / (1 - nonResPct / 100) : resFar);
+    mixedNote = { resFar, totalFar: Math.round(totalFar * 10) / 10, nonResPct };
+    farApplied = resFar;
+    farLabel = `주거복합 · 주거 ${resFar}%${useRelaxedCap ? " (임대 확보 완화)" : ""} + 비주거 ${nonResPct}% 이상 = 전체 ${mixedNote.totalFar}%`;
+    conditions.push(`주거복합으로만 가능: 주거 외 용도(근린·판매·업무 등, 오피스텔 제외)를 연면적의 ${nonResPct}% 이상 배치`);
+    if (useRelaxedCap) conditions.push(`주거용 ${resCapRelaxed}%는 임대주택 추가 확보 시: 증가 용적률(${resCap}%→${resCapRelaxed}%)의 1/2을 임대주택으로`);
   }
 
   const useVerdict = params[keys.use]?.value as UseVerdict | undefined;
@@ -252,7 +273,10 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
   const exclusiveTotal = types.reduce((s, t, i) => s + t.exclusive * counts[i], 0);
   const residentialGross = types.reduce((s, t, i) => s + (t.exclusive / farEff) * counts[i], 0);
   const residentialCommon = residentialGross - exclusiveTotal;
-  const aboveGroundArea = residentialGross + amenityArea;
+  // 주거복합: 비주거 연면적(최소비율) 포함
+  const nonResArea = mixedNote && mixedNote.nonResPct > 0 ? (residentialGross + amenityArea) * mixedNote.nonResPct / (100 - mixedNote.nonResPct) : 0;
+  if (mixedNote && nonResArea > 0) formulas.push(`주거복합 비주거 연면적 ≥ ${fmt(nonResArea)}㎡ (주거 ${fmt(residentialGross + amenityArea)}㎡ × ${mixedNote.nonResPct}/${100 - mixedNote.nonResPct}) · 비주거 부설주차는 용도 확정 후 별도`);
+  const aboveGroundArea = residentialGross + amenityArea + nonResArea;
   const floorsAbove = plannedBuildingArea > 0 ? ceil(aboveGroundArea / plannedBuildingArea) : 0;
   const heightEstimate = floorsAbove > 0 ? a.groundFloorHeight + (floorsAbove - 1) * scenario.floorHeight : 0;
 
