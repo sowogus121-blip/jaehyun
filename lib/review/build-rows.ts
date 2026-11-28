@@ -887,9 +887,48 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
   }
 
   attachCollected(rows, review, zoneName);
-  applySetbackAnnex(rows, review, uses);
+  applySetbackAnnex(rows, review, uses, zoneName);
+  applySpacingScope(rows, zoneName);
   markProhibited(rows);
+  tidyRows(rows);
   return orderRows([...rows.values()]);
+}
+
+/** 채광·인동거리: 대상지 용도지역에 해당하는 것만. 일반·중심상업지역 공동주택은 건축법 제61조제2항 적용 제외. */
+function applySpacingScope(rows: Map<string, ReviewRow>, zoneName: string) {
+  const row = rows.get("bld.spacing");
+  if (!row || row.status === "user" || !zoneName) return;
+  if (/일반상업|중심상업/.test(zoneName)) {
+    rows.set("bld.spacing", { ...row,
+      content: `해당 없음 — ${zoneName} 공동주택은 채광·인동거리(높이 제한) 적용 제외`,
+      law: "건축법 제61조제2항, 시행령 제86조제3항",
+      note: "건축법 제61조제2항: '일반상업지역과 중심상업지역에 건축하는 것은 제외한다'",
+      status: "verified", missing: undefined });
+    return;
+  }
+  const family = /전용주거/.test(zoneName) ? "전용주거" : /일반주거/.test(zoneName) ? "일반주거" : /준주거/.test(zoneName) ? "준주거"
+    : /준공업/.test(zoneName) ? "준공업" : /상업/.test(zoneName) ? "상업" : /공업/.test(zoneName) ? "공업" : /녹지/.test(zoneName) ? "녹지" : "";
+  const items = row.content.split("\n").flatMap((l) => l.replace(/^·\s*/, "").split(/(?=\d{1,2}\.\s*[가-힣]+지역\s*[:：])|(?=[①-⑳])/)).map((x) => x.trim()).filter(Boolean);
+  const keep = items.filter((x) => { const zones = x.match(/[가-힣]+지역/g) ?? []; return !zones.length || zones.some((z) => family && z.includes(family)); });
+  if (keep.length && keep.length < items.length) rows.set("bld.spacing", { ...row, content: keep.map((x) => "· " + x).join("\n") });
+}
+
+/** 원문을 옮긴 행을 읽기 쉽게: 단위 축약, 붙어버린 번호 항목 줄바꿈, 줄 길이·개수 제한(원문 전체는 근거 보기) */
+function tidyRows(rows: Map<string, ReviewRow>) {
+  const skip = new Set(["site.location", "site.overlay", "site.building", "plan.use", "plan.relax"]);
+  for (const [id, row] of rows) {
+    if (row.status === "user" || skip.has(id) || !row.content) continue;
+    let t = row.content
+      .replace(/제곱미터/g, "㎡").replace(/퍼센트/g, "%").replace(/(\d)\s*미터/g, "$1m")
+      .replace(/(\d)천㎡/g, "$1,000㎡").replace(/\s*•\s*/g, " · ")
+      .replace(/([^\n\d])(\d{1,2}\.\s*(?:[가-힣]))/g, (m, a, b) => /[가-힣)\]%㎡m]$/.test(a) ? `${a}\n· ${b}` : m)
+      .replace(/[ \t]{2,}/g, " ");
+    const lines = t.split("\n").map((l) => l.trim()).filter(Boolean)
+      .map((l) => l.length > 150 ? l.slice(0, 148).replace(/\s\S*$/, "") + " …" : l);
+    const capped = lines.length > 6 ? [...lines.slice(0, 6), `… 외 ${lines.length - 6}개 항목 (근거 보기에서 원문)`] : lines;
+    t = capped.join("\n");
+    if (t !== row.content) rows.set(id, { ...row, content: t });
+  }
 }
 
 /** 불가 판정(용도·기계식·LH 인수 등)을 비고 맨 앞에 '불가:'로 드러낸다. 이미 비고에 불가 문구가 있으면 그대로 둔다. */
@@ -903,27 +942,49 @@ const VERDICT_NAME: Partial<Record<string, string>> = {
  * 건축조례 별표 '대지 안의 공지'에서 공동주택 항목(건축선·인접대지경계선 각각)을 뽑아 내용·형광펜으로 쓴다.
  * 예) 마. 공동주택 • 아파트 : 3미터 이상 단, 도시형생활주택(아파트형)은 2미터 이상 • 연립주택 : 2미터 이상 • 다세대주택 : 1미터 이상
  */
-function applySetbackAnnex(rows: Map<string, ReviewRow>, review: SiteReviewResult | null, uses: UseKind[]) {
+function applySetbackAnnex(rows: Map<string, ReviewRow>, review: SiteReviewResult | null, uses: UseKind[], zoneName = "") {
   const annex = (review?.collected ?? []).find((c) => c.rowId === "bld.setback" && c.article.startsWith("별표") && /대지\s*안?의\s*공지/.test(c.article));
   const row = rows.get("bld.setback");
   if (!annex || !row || row.status === "user") return;
   const text = annex.text.replace(/\s+/g, " ");
   const sections = text.split(/(?=\b\d\.\s*(?:건축선|인접\s*대지))/).filter((x) => /^\d\.\s*(건축선|인접)/.test(x));
-  const picks: Array<{ label: string; line: string }> = [];
+  // 항목 기호는 가·나·다… 한 글자(점 생략 표기 '라 공동주택'도 있음). [가-하] 범위는 대부분의 한글을 포함하므로 쓰지 않는다.
+  const ITEM = "[가나다라마바사아자차카타파하]";
+  const itemOf = (sec: string, re: RegExp) => {
+    for (const m of sec.matchAll(new RegExp(`${ITEM}\\.?\\s*[^가나다라마바사아자차카타파하][\\s\\S]*?(?=\\s${ITEM}\\.?\\s+[가-힣「｢]|\\s\\d\\.\\s|$)`, "g"))) {
+      // 항목 제목(첫 '•' 또는 '다만' 앞, 괄호 안 '…제외' 문구 빼고)에 용도명이 있어야 그 용도 항목
+      const body = m[0].replace(new RegExp(`^${ITEM}\\.?\\s*`), "");
+      const head = body.split(/\s*[•·]|\s다만|:/)[0].replace(/\([^)]*\)/g, "");
+      if (re.test(head)) return body.trim();
+    }
+    return null;
+  };
+  const short = (v: string) => v.replace(/미터/g, "m").replace(/제곱미터/g, "㎡").replace(/\s*•\s*/g, " · ").replace(/\s+/g, " ").replace(/^\s*·\s*/, "").trim();
+  const commercial = /상업/.test(zoneName);
+  const lines: string[] = [];
+  const picks: string[] = [];
   for (const sec of sections) {
-    const label = /^\d\.\s*건축선/.test(sec) ? "건축선으로부터" : "인접대지경계선으로부터";
-    // 항목 기호는 가·나·다… 한 글자(점 생략 표기 '라 공동주택'도 있음). [가-하] 범위는 대부분의 한글을 포함하므로 쓰지 않는다.
-    const m = sec.match(/[가나다라마바사아자차카타파하]\.?\s*공동주택[\s\S]*?(?=\s[가나다라마바사아자차카타파하]\.?\s+[가-힣]|\s\d\.\s|$)/);
-    if (m) picks.push({ label, line: m[0].replace(/^[가나다라마바사아자차카타파하]\.?\s*/, "").trim().slice(0, 220) });
+    const label = /^\d\.\s*건축선/.test(sec) ? "건축선에서" : "인접대지경계선에서";
+    const apt = itemOf(sec, /공동주택/);
+    const off = itemOf(sec, /업무시설|오피스텔/);
+    const parts: string[] = [];
+    if (apt) {
+      picks.push(apt);
+      const sprinklerExempt = /상업지역에\s*건축하는\s*공동주택으로서\s*스프링클러/.test(apt);
+      const body = short(apt.replace(/^공동주택\s*/, "").replace(/다만,?\s*상업지역에[^.]*?제외한다\.?/, ""));
+      parts.push(`**공동주택** ${body}${sprinklerExempt ? (commercial ? " — 상업지역이라 스프링클러 등 설치 시 적용 제외" : "") : ""}`);
+    }
+    if (off) { picks.push(off); parts.push(`**오피스텔(업무시설)** ${short(off.replace(/^[^·•]*?업무시설[^·•]*?(?=\s*[•·]|\d)/, ""))}`); }
+    else parts.push("**오피스텔(업무시설)** 해당 기준 없음");
+    lines.push(`${label}: ${parts.join(" / ")}`);
   }
   if (!picks.length) return;
-  const officetelOnly = uses.length > 0 && uses.every((u) => u === "officetel");
   rows.set("bld.setback", {
     ...row,
-    content: picks.map((p) => `${p.label}: ${p.line}`).join("\n") + (officetelOnly ? "\n※ 오피스텔(업무시설)은 표의 해당 용도 기준 확인" : ""),
+    content: lines.join("\n"),
     law: row.law.includes(annex.article.split(" · ")[0]) ? row.law : `${row.law}, ${annex.title} ${annex.article.split(" · ")[0]}`,
-    status: officetelOnly ? row.status : "verified",
-    sources: row.sources.map((s) => s.title === annex.title && s.article === annex.article ? { ...s, highlights: picks.map((p) => p.line) } : s),
+    status: "verified",
+    sources: row.sources.map((s) => s.title === annex.title && s.article === annex.article ? { ...s, highlights: picks } : s),
   });
 }
 
