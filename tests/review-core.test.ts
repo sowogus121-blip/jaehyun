@@ -298,3 +298,13 @@ describe("최신 결정고시 자동 적용 (planDecision)", () => {
     expect(row(rows, "plan.height").content).toContain("최고높이 지정 없음");
   });
 });
+
+describe("서울 자치구 대상지의 도시계획 조례", () => {
+  it("용도지역 건축제한 근거는 구 조례(위원회 운영)가 아니라 서울특별시 도시계획 조례", () => {
+    const addr = "서울특별시 강동구 천호동 416-3";
+    const r = review({ address: addr, zone: "일반상업지역", area: 500, ordinances: ["서울특별시 강동구 도시계획 조례", "서울특별시 도시계획 조례"] });
+    const use = row(buildRows(site(addr), r), "plan.use");
+    expect(use.law).toContain("서울특별시 도시계획 조례");
+    expect(use.law).not.toContain("강동구 도시계획 조례");
+  });
+});

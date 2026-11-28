@@ -11,7 +11,10 @@ export function articles(review: SiteReviewResult | null): Article[] {
 }
 
 export function findArticle(review: SiteReviewResult | null, ordinance: string, terms: string[]): Article | null {
-  const rows = articles(review).filter((a) => a.sourceTitle.includes(ordinance));
+  // 자치구 도시계획 조례(위원회 운영 조례)보다 시 도시계획 조례 조문을 먼저 본다
+  const borough = /(?:특별시|광역시|특별자치시)\s*[가-힣]+구\s*도시계획\s*조례/;
+  const rows = articles(review).filter((a) => a.sourceTitle.includes(ordinance))
+    .sort((a, b) => Number(borough.test(a.sourceTitle)) - Number(borough.test(b.sourceTitle)));
   return rows.find((a) => terms.some((t) => a.article.includes(t)))
     ?? rows.find((a) => terms.some((t) => (a.fullText ?? a.excerpt).includes(t))) ?? null;
 }

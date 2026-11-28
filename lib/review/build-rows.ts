@@ -66,11 +66,17 @@ function articleRef(a: Article, highlights: string[] = []): SourceRef {
   };
 }
 
+/** 특별시·광역시의 자치구 도시계획 조례는 도시계획위원회 운영만 정한다(용도지역 건축제한·건폐율·용적률은 시 조례). */
+export const BOROUGH_PLAN_ORDINANCE = /(?:특별시|광역시|특별자치시)\s*[가-힣]+구\s*도시계획\s*조례/;
+function pickOrdinance(review: SiteReviewResult | null, keyword: string) {
+  const hits = (review?.ordinances ?? []).filter((o) => o.name.includes(keyword));
+  return keyword.includes("도시계획") ? hits.find((o) => !BOROUGH_PLAN_ORDINANCE.test(o.name)) ?? hits[0] : hits[0];
+}
 function ordinanceUrl(review: SiteReviewResult | null, keyword: string) {
-  return review?.ordinances.find((o) => o.name.includes(keyword))?.link;
+  return pickOrdinance(review, keyword)?.link;
 }
 function ordinanceRef(review: SiteReviewResult | null, keyword: string): SourceRef | null {
-  const o = review?.ordinances.find((x) => x.name.includes(keyword));
+  const o = pickOrdinance(review, keyword);
   return o ? { title: o.name, url: o.link, effectiveDate: o.enforcementDate ?? undefined, kind: "ordinance" } : null;
 }
 function lawRef(review: SiteReviewResult | null, name: string, article?: string): SourceRef {
