@@ -467,7 +467,7 @@ const cheonhoSeongnae: LibraryEntry = {
       id: "plan.height",
       content: `최고높이 ${t.height}m (가로구역별 최고높이와 같은 효력)\n도로사선(H=1.5D) 적용 안 함 · 기부채납 시 완화높이 = ${t.height}m × (1 + 제공면적/대지면적), 최대 ${Math.round(t.height * 1.2)}m`,
       law: "서울특별시고시 제2025-552호 결정도, 시행지침 제17조",
-      note: "대공방어협조구역 해발 163m(지반+건축+옥탑) · 비행안전 제3구역(전술)은 군 협의 대상 — 지반고 약 43m 미만이면 120m가 먼저 걸림",
+      note: "대공방어협조구역·비행안전구역 높이는 아래 군사 고도제한 줄에서 지상 높이로 환산해 비교",
       status: "verified", missing: undefined,
       params: { maxHeight: t.height },
       sources: [cheonho2025("시행지침 제17조 최고높이 및 완화높이", "본 지구단위계획에서 필지별로 정하는 높이는 건축법 제60조에 의한 가로구역별 최고높이와 같은 효력을 가진다 … 도로 사선제한(H = 1.5D 이하)을 적용하지 아니한다", ["가로구역별 최고높이와 같은 효력"])],

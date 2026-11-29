@@ -365,6 +365,10 @@ export interface SiteReviewResult {
   lawSources?: string[];
   /** 최신 결정고시 자동 적용 결과 (지구단위계획·산업단지계획 결정조서의 가구·획지와 건축물 결정내용) */
   planDecision?: import("./review/plan-decision").PlanDecision | null;
+  /** 대지 지반고 (해발 m, 수치표고모델 추정) */
+  ground?: { elevation: number; source: string; url: string } | null;
+  /** 토지이음 토지이용계획 '다른 법령에 따른 지역·지구' 원문 (위탁고도 등 상세 포함) */
+  eumDesignationText?: string | null;
   errors: string[];
   unresolved: string[];
 }

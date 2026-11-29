@@ -393,4 +393,31 @@ describe("상위계획 미반영이면 규모검토 보류", () => {
     expect(p.far?.value).toBe(800);
     expect(p.maxHeight?.value).toBe(120);
   });
+
+  it("천호동 416-3: 대공방어(지상 138m)·비행안전(147.8m)보다 계획 120m가 낮아 120m 적용", () => {
+    const addr = "서울특별시 강동구 천호동 416-3";
+    const r = review({ address: addr, zone: "일반상업지역", area: 913, ordinances: ["서울특별시 도시계획 조례"] });
+    r.siteFacts = { designations: [{ name: "재정비촉진지구", conflict: "포함", code: null }, { name: "대공방어협조구역", conflict: "포함", code: null }, { name: "비행안전제3구역(전술)", conflict: "포함", code: null }], roads: [], buildings: [], permits: [], land: null } as unknown as SiteReviewResult["siteFacts"];
+    r.location = { address: addr, parcelAddress: addr, x: "127.1259", y: "37.5395" };
+    r.ground = { elevation: 25, source: "DEM", url: "https://open-meteo.com" };
+    r.eumDesignationText = "대공방어협조구역(위탁고도:해발163m(지반+건축+옥탑 등)), 비행안전제3구역(전술)(2025-09-29)";
+    const rows = buildRows(site(addr), r);
+    const h = row(rows, "plan.height");
+    expect(h.content).toContain("지상 138m");
+    expect(h.content).toContain("지상 147.8m");
+    expect(h.content).toContain("적용 최고높이: 지상 120m");
+    expect(h.status).toBe("verified");
+    expect(resolveParams(rows).maxHeight?.value).toBe(120);
+  });
+
+  it("계획 높이가 없으면 군사 고도제한이 최고높이가 된다", () => {
+    const addr = "서울특별시 강동구 성내동 9999";
+    const r = review({ address: addr, zone: "일반상업지역", area: 900, ordinances: ["서울특별시 도시계획 조례"] });
+    r.siteFacts = { designations: [{ name: "대공방어협조구역", conflict: "포함", code: null }], roads: [], buildings: [], permits: [], land: null } as unknown as SiteReviewResult["siteFacts"];
+    r.ground = { elevation: 30, source: "DEM", url: "https://open-meteo.com" };
+    r.eumDesignationText = "대공방어협조구역(위탁고도:해발100m(지반+건축+옥탑 등))";
+    const rows = buildRows(site(addr), r);
+    expect(row(rows, "plan.height").content).toContain("적용 최고높이: 지상 70m");
+    expect(row(rows, "plan.height").params?.maxHeight).toBe(70);
+  });
 });
