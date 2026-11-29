@@ -56,7 +56,7 @@ export function distanceM(a: { lat: number; lon: number }, b: { lat: number; lon
 
 /** "대공방어협조구역(위탁고도:해발163m(지반+건축+옥탑 등))" → 163 */
 export function parseAirDefenseAmsl(text: string | null | undefined): number | null {
-  const m = (text ?? "").replace(/\s+/g, "").match(/대공방어협조구역\(?[^)]*?위탁고도[:：]?해발(\d+(?:\.\d+)?)m/);
+  const m = (text ?? "").replace(/\s+/g, "").match(/대공방어협조구역\(?(?:[^)]*?위탁고도[:：]?)?해발(\d+(?:\.\d+)?)m/);
   return m ? Number(m[1]) : null;
 }
 
