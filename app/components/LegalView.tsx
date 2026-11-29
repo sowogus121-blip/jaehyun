@@ -205,7 +205,7 @@ function ReviewList({ rows, selected, onSelect }: { rows: ReviewRow[]; selected:
           return <div key={row.id} className={`rv-row st-${row.status} ${selected === row.id ? "selected" : ""} ${review ? "rv-review" : ""}`} onClick={() => onSelect(row)}>
             <div className="rv-label"><i className={`dot d-${row.status}`} title={STATUS_LABEL[row.status]} />{row.sub ? <><small>{row.group}</small>{row.sub}</> : row.group}</div>
             <div className="rv-body">
-              <div className={`rv-content ${selected === row.id ? "" : "clamp"}`}><Emph text={row.content || (row.missing ? `근거 누락: ${row.missing}` : "")} /></div>
+              <div className={`rv-content ${selected === row.id || row.id === "summary.key" ? "" : "clamp"}`}><Emph text={row.content || (row.missing ? `근거 누락: ${row.missing}` : "")} /></div>
               {(row.law || note) && <div className="rv-meta">
                 {review && <span className="review-flag">검토요망</span>}
                 {row.law && <span className="rv-law">{prettyArticle(row.law).split("\n")[0]}</span>}
