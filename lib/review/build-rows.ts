@@ -13,6 +13,7 @@ import { assessParcelAssembly } from "../parcel-assembly";
 import { ORDINANCE_TOPICS, NATIONAL_ARTICLES, lhCriterionRow } from "./collect-topics";
 import { classifyDesignations, NEW_TOWN_HINT } from "./special-zones";
 import { seoulPlanRows } from "./seoul-plan-rows";
+import { keyIssuesRow } from "./key-issues";
 import { assessLhExclusion, VERDICT_LABEL, type ExclusionVerdict } from "./lh-exclusions";
 import { nearestAirBase, seoulStreetHeight, airDefenseLimit, flightSafetyLimit, parseAirDefenseAmsl, parseFlightSafety, type HeightLimit } from "./height-limits";
 import { keySentencesFor } from "../report/format";
@@ -22,6 +23,7 @@ import { USE_SHORT } from "./types";
 
 
 export const ROW_ORDER: Array<{ id: string; group: string; sub?: string; section: ReviewRow["section"] }> = [
+  { id: "summary.key", group: "핵심 검토사항", section: "site" },
   { id: "site.location", group: "위치", section: "site" },
   { id: "site.area", group: "구역면적", section: "site" },
   { id: "site.assembly", group: "합필 검토", section: "site" },
@@ -1115,6 +1117,8 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
   applySpacingScope(rows, zoneName);
   markProhibited(rows);
   tidyRows(rows);
+  const key = keyIssuesRow(rows);
+  if (key) rows.set(key.id, key);
   return orderRows([...rows.values()]);
 }
 
