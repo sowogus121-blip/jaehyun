@@ -75,6 +75,7 @@ export interface RuleParams {
   parkingApartment?: number;    // 대/세대
   parkingUrban?: number;        // 대/세대
   parkingNonResSqm?: number;
+  urbanParkingUseCondition?: boolean; // 지구단위계획: 도시형생활주택 주차대수 확보가 허용용도 조건 (못 맞추면 불허용도)
   setbackLoss?: number;         // 지구단위계획 건축한계선 후퇴 면적(㎡) — 건축면적 상한 = 대지 − 후퇴    // 비주거(근린생활시설) 시설면적 ㎡당 1대
   lhSeismicHeight?: number;     // LH 매입제외: 이 높이 초과 시 내진설계범주 D 확인서
   lhHighRiseHeight?: number;    // LH 매입제외: 고층건축물 높이(이상)
