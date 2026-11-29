@@ -3,7 +3,7 @@ import { findZoningStandard } from "../../../lib/zoning-standards";
 import { searchOfficialSources } from "../../../lib/server/official-search";
 import { collectOfficialDocuments } from "../../../lib/server/official-document-ingest";
 import { collectEumPlanDocuments } from "../../../lib/server/eum-gosi";
-import { checkPlannedStations, checkTransit } from "../../../lib/server/transit";
+import { checkNearbyFacilities, checkPlannedStations, checkTransit } from "../../../lib/server/transit";
 import { fetchEumDesignationText } from "../../../lib/review/eum-shared";
 import { NEW_TOWN_HINT } from "../../../lib/review/special-zones";
 import { findLatestLhPurchaseNotice } from "../../../lib/server/lh-notice";
@@ -315,6 +315,10 @@ export async function POST(request: NextRequest) {
           ? { elevation: j.elevation[0], source: "Copernicus DEM GLO-90 (Open-Meteo Elevation API) — 추정 지반고 ±수 m", url: "https://open-meteo.com/en/docs/elevation-api" }
           : null)
         .catch(() => null)
+    : Promise.resolve(null);
+  // LH 매입제외 ④·⑤: 주유소·충전소·화장장·사격장·숙박·위락시설 근접 여부
+  const nearbyPromise = vworldKey && location?.x && location?.y
+    ? checkNearbyFacilities(Number(location.x), Number(location.y), parcel?.bbox ?? null, vworldKey, request.nextUrl.origin).catch(() => null)
     : Promise.resolve(null);
   // 토지이음 '다른 법령에 따른 지역·지구' 원문 (위탁고도 등 상세) — 서버에서 막히면 브라우저가 채운다
   const eumTextPromise = parcel?.pnu ? fetchEumDesignationText(parcel.pnu).catch(() => null) : Promise.resolve(null);
@@ -688,6 +692,7 @@ export async function POST(request: NextRequest) {
   const transit = await transitPromise;
   const ground = await groundPromise;
   const eumDesignationText = await eumTextPromise;
+  const nearbyFacilities = await nearbyPromise;
   if (!dataKey) missing.push("DATA_GO_KR_API_KEY");
   if (lhNoticeResult.error) errors.push("LH 지역별 공식 공고 조사: " + lhNoticeResult.error);
   if (webSearch.status === "not-configured") missing.push("BRAVE_SEARCH_API_KEY");
@@ -716,6 +721,7 @@ export async function POST(request: NextRequest) {
     transit,
     ground,
     eumDesignationText,
+    nearbyFacilities,
     // C1 use restriction is sourced to the 2026 LH guideline and user-
     // confirmed C1 map placement. It does NOT assert an official C1-2 sublot.
     ruleFindings: [],

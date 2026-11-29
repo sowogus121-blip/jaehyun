@@ -190,7 +190,7 @@ function ScenarioDetail({ result: r }: { result: ScenarioResult }) {
           <tbody>
             <tr><th>법정 주차</th><td>{r.parking.legal !== null ? `${r.parking.legal}대${r.parking.ratio != null ? ` (${r.parking.ratio}대/${word})` : " (전용면적 구간 기준)"}` : "기준 미확정"}</td></tr>
             {r.parking.special03 !== null && <tr><th>0.3대 특례</th><td>{r.parking.special03}대</td></tr>}
-            <tr><th>계획 주차</th><td>{r.parking.applied !== null ? `자주식 ${r.parking.self}대 · 기계식 ${r.parking.mechanical}대 (장애인 ${r.parking.accessible}대 포함 가정)` : "-"}</td></tr>
+            <tr><th>계획 주차</th><td>{r.parking.applied !== null ? `자주식 ${r.parking.self}대 · 기계식 ${r.parking.mechanical}대 (장애인 ${r.parking.accessible}대 포함 가정${r.parking.nonResidential ? ` · 비주거 ${r.parking.nonResidential}대 포함` : ""})` : "-"}</td></tr>
             {r.parking.mechanicalCap !== null && <tr><th>기계식 적용 상한</th><td>{r.parking.mechanicalCap}%</td></tr>}
             <tr><th>지하 소요면적</th><td>주차 {fmtNum(r.parking.area)}㎡ + 기계·전기 {fmtNum(r.equipmentArea)}㎡ = {fmtNum(r.basementNeeded)}㎡</td></tr>
             <tr><th>지하층</th><td>지하 {r.floorsBelow}층 (층당 계획면적 {fmtNum(r.basementPlate)}㎡)</td></tr>

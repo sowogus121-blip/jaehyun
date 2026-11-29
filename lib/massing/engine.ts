@@ -29,6 +29,8 @@ export interface ParkingBreakdown {
   accessible: number;
   area: number;
   mechanicalCap: number | null;
+  /** 주거복합 비주거 부분 부설주차 (자주식) */
+  nonResidential: number;
 }
 
 export interface Check { label: string; limit: string; planned: string; ok: boolean | null }
@@ -230,7 +232,7 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
     maxBuildingArea: 0, legalMaxFloorArea: 0, plannedBuildingArea: 0, units: 0, unitsByFar: 0, unitsByEnvelope: null,
     types: types.map((type) => ({ type, count: 0, exclusive: type.exclusive, supplyArea: 0, contractArea: 0 })),
     exclusiveTotal: 0, residentialCommon: 0, amenityArea: 0, aboveGroundArea: 0, floorsAbove: 0, legalFloors: floorLimit, heightEstimate: 0,
-    parking: { ratio: null, legal: null, special03: null, applied: null, self: 0, mechanical: 0, accessible: 0, area: 0, mechanicalCap: null },
+    parking: { ratio: null, legal: null, special03: null, applied: null, self: 0, mechanical: 0, accessible: 0, area: 0, mechanicalCap: null, nonResidential: 0 },
     equipmentArea: 0, basementNeeded: 0, basementPlate: 0, floorsBelow: 0, basementArea: 0, totalFloorArea: 0,
     plannedBcr: 0, plannedFar: 0, landscapeArea: null, exclusiveRatio: 0, openSpaceRequired: null,
   });
@@ -279,7 +281,10 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
   const residentialCommon = residentialGross - exclusiveTotal;
   // 주거복합: 비주거 연면적(최소비율) 포함
   const nonResArea = mixedNote && mixedNote.nonResPct > 0 ? (residentialGross + amenityArea) * mixedNote.nonResPct / (100 - mixedNote.nonResPct) : 0;
-  if (mixedNote && nonResArea > 0) formulas.push(`주거복합 비주거 연면적 ≥ ${fmt(nonResArea)}㎡ (주거 ${fmt(residentialGross + amenityArea)}㎡ × ${mixedNote.nonResPct}/${100 - mixedNote.nonResPct}) · 비주거 부설주차는 용도 확정 후 별도`);
+  const nonResSqm = params.parkingNonResSqm?.value as number | undefined;
+  const nonResStalls = nonResArea > 0 && nonResSqm ? ceil(nonResArea / nonResSqm) : 0;
+  if (mixedNote && nonResArea > 0) formulas.push(`주거복합 비주거 연면적 ≥ ${fmt(nonResArea)}㎡ (주거 ${fmt(residentialGross + amenityArea)}㎡ × ${mixedNote.nonResPct}/${100 - mixedNote.nonResPct})` + (nonResSqm ? ` · 비주거(근린생활시설) 부설주차 = ${fmt(nonResArea)}㎡ ÷ ${nonResSqm}㎡ = ${nonResStalls}대` : " · 비주거 부설주차 기준 미확정"));
+  if (mixedNote && nonResArea > 0 && !nonResSqm) conditions.push("주거복합 비주거 부설주차 기준(시설면적 ㎡당 1대) 미확정 — 주차·지하층에 미반영");
   const aboveGroundArea = residentialGross + amenityArea + nonResArea;
   const floorsAbove = plannedBuildingArea > 0 ? ceil(aboveGroundArea / plannedBuildingArea) : 0;
   const heightEstimate = floorsAbove > 0 ? a.groundFloorHeight + (floorsAbove - 1) * scenario.floorHeight : 0;
@@ -338,7 +343,7 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
       if (special03 !== null && lh) warnings.push("LH: 0.3대 완화 적용 시 기계식 설치 지양 기준 확인");
     }
   }
-  const self = applied ? applied - mechanical : 0;
+  const self = (applied ? applied - mechanical : 0) + nonResStalls;
   const parkingArea = self * a.selfParkingArea + mechanical * a.mechanicalParkingArea + (mechanical > 0 ? a.mechanicalStaging : 0);
   const equipmentArea = aboveGroundArea > 0 ? Math.max(a.equipmentMin, aboveGroundArea * a.equipmentRatio / 100) : 0;
   const basementPlate = A * a.basementRatio / 100;
@@ -409,7 +414,7 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
     units, unitsByFar, unitsByEnvelope, types: typeResults,
     exclusiveTotal: r2(exclusiveTotal), residentialCommon: r2(residentialCommon), amenityArea: r2(amenityArea),
     aboveGroundArea: r2(aboveGroundArea), floorsAbove, legalFloors: floorLimit, heightEstimate: r2(heightEstimate),
-    parking: { ratio: ratio ?? null, legal, special03, applied, self, mechanical, accessible, area: r2(parkingArea), mechanicalCap },
+    parking: { ratio: ratio ?? null, legal, special03, applied, self, mechanical, accessible, area: r2(parkingArea), mechanicalCap, nonResidential: nonResStalls },
     equipmentArea: r2(equipmentArea), basementNeeded: r2(basementNeeded), basementPlate: r2(basementPlate), floorsBelow,
     basementArea: r2(basementArea), totalFloorArea: r2(totalFloorArea),
     plannedBcr: r2(plannedBcr), plannedFar: r2(plannedFar),
