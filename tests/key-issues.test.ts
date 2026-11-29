@@ -18,6 +18,7 @@ describe("핵심 검토사항", () => {
     expect(k.content).toContain("주거복합만");
     expect(k.content).toContain("0.3대 특례로 줄이면 불허용도");
     expect(k.content).toContain("도생·오피스텔만");
+    expect(k.content).toContain("기계식 설치 지양");
     expect(k.content).toContain("존치관리구역");
     expect(k.content).not.toContain("설계로 충족");
     expect(k.content).toContain("굴착깊이 20m");

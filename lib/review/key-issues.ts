@@ -34,7 +34,7 @@ export function keyIssuesRow(rows: Map<string, ReviewRow>): ReviewRow | null {
   // 3. LH 0.3대 특례
   if (p.lhParking03 && p.lhParking03 !== "prohibited") {
     const tr = p.transitReview;
-    items.push(`LH 0.3대 특례: 전용 ${p.lhParking03MaxArea ?? 30}㎡ 미만 · 청년형은 역/대학 500m ${tr === "within" ? "충족" : tr === "review" ? "경계(검토요망)" : "미충족"} · LH 선정심의·허가권자 협의 조건부 [→ 주차/LH 0.3대 특례]`);
+    items.push(`LH 0.3대 특례: 청년·고령자형 · 전용 ${p.lhParking03MaxArea ?? 30}㎡ 미만 세대만 · 청년형은 역/대학 500m ${tr === "within" ? "충족" : tr === "review" ? "경계(검토요망)" : "미충족"} · LH 선정심의·허가권자 협의 조건부 [→ 주차/LH 0.3대 특례]`);
     cite("park.lh03");
   }
 
@@ -43,7 +43,7 @@ export function keyIssuesRow(rows: Map<string, ReviewRow>): ReviewRow | null {
   if (mech.some(([, v]) => v)) {
     const ok = mech.filter(([, v]) => v && v !== "prohibited").map(([k]) => k);
     const no = mech.filter(([, v]) => v === "prohibited").map(([k]) => k);
-    items.push(`LH 기계식주차: ${ok.length ? `${ok.join("·")}만` : "해당 없음"}${no.length ? ` (${no.join("·")} 불가)` : ""}${p.lhMechMaxPercent ? ` · 총 주차대수의 ${p.lhMechMaxPercent}% 이하 (150세대 미만은 기계식 20대 미만 우대)` : ""} [→ 기계식주차/LH 기준]`);
+    items.push(`LH 기계식주차: ${ok.length ? `${ok.join("·")}만` : "해당 없음"}${no.length ? ` (${no.join("·")} 불가)` : ""}${p.lhMechMaxPercent ? ` · 총 주차대수의 ${p.lhMechMaxPercent}% 이하 (150세대 미만은 기계식 20대 미만 우대)` : ""} · 0.3대 특례를 적용하면 기계식 설치 지양 · 근린생활시설·타 주택유형·타 입주유형 몫은 자주식 [→ 기계식주차/LH 기준]`);
     cite("park.mech.lh");
   }
 
