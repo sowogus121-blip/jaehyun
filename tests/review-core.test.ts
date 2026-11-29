@@ -461,3 +461,18 @@ describe("서울 지구단위계획 자동 (서울도시공간포털)", () => {
     expect(row(rows, "plan.override").content).not.toContain("미반영");
   });
 });
+
+describe("서울 지구단위 + 조례 용도제한 병합", () => {
+  it("지구단위 불허용도에 공동주택이 없어도 일반상업 조례(공동주택 단독 금지)는 유지", async () => {
+    const { CHEONHO_LOT } = await import("./fixtures/seoul-lot");
+    const addr = "서울특별시 동대문구 장안동 9999";
+    const r = review({ address: addr, zone: "일반상업지역", area: 1500, districtPlan: true, ordinances: ["서울특별시 도시계획 조례"] });
+    r.siteFacts = { designations: [{ name: "지구단위계획구역", conflict: "포함", code: null }], roads: [], buildings: [], permits: [], land: null } as unknown as SiteReviewResult["siteFacts"];
+    r.seoulDistrictPlan = { ...CHEONHO_LOT, nonuseText: "○건축법시행령별표1제16호의위락시설\n○건축법시행령별표1제17호의공장", stanFar: "500% 이하", permitFar: "550% 이하", top: "60m이하" };
+    const rows = buildRows(site(addr), r);
+    const use = row(rows, "plan.use");
+    expect(use.params?.useApartment).toBe("conditional");
+    expect(use.content).toContain("공동주택: 조건부");
+    expect(resolveParams(rows).maxHeight?.value).toBe(60);
+  });
+});
