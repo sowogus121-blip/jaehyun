@@ -125,13 +125,16 @@ async function geocode(address: string, key: string, domain: string) {
       // A postcode/parcel query can return a nearby address as its first VWorld hit.
       // Never infer geometry and FAR for a *different cadastral lot*.
       const parseLot = (raw: string) => {
-        const m = raw.trim().match(/([가-힣0-9]+(?:동\d*가|동|읍|면|리|가))\s+(산\s*)?(\d+(?:-\d+)?)$/);
+        const m = raw.trim().match(/([가-힣0-9]+?(?:동\d*가|동|읍|면|리|가))\s*(산\s*)?(\d+(?:-\d+)?)(?:\s*번지)?$/);
         return m ? {dong:m[1],mountain:Boolean(m[2]),lot:m[3]} : null;
       };
       const expectedLot=parseLot(address);
       // Require district + cadastral-dong + 산번지 flag + main/sub lot number.
       // Same number in 공덕동 and 아현동, or 산 1-1 vs 1-1, is a different parcel.
-      const expectedDistrict=address.replace(/\s+/g,"").split(expectedLot?.dong ?? "\u0000")[0];
+      // 입력한 시·도/시·군·구 (예: "서울 동대문구", "동대문구") — 약칭도 허용
+      const SIDO: Record<string,string>={서울:"서울특별시",부산:"부산광역시",대구:"대구광역시",인천:"인천광역시",광주:"광주광역시",대전:"대전광역시",울산:"울산광역시",세종:"세종특별자치시",경기:"경기도",강원:"강원",충북:"충청북도",충남:"충청남도",전북:"전북",전남:"전라남도",경북:"경상북도",경남:"경상남도",제주:"제주특별자치도"};
+      const districtTokens=(expectedLot ? address.slice(0, address.lastIndexOf(expectedLot.dong)) : "").split(/\s+/).filter(Boolean)
+        .map((t)=>SIDO[t] ?? t).map((t)=>t.replace(/(특별시|광역시|특별자치시|특별자치도)$/,""));
       const candidateMatches=(candidate: typeof items[number])=>{
         if(!candidate.point?.x || !candidate.point?.y)return false;
         if(!expectedLot)return true; // road address fallback
@@ -142,12 +145,17 @@ async function geocode(address: string, key: string, domain: string) {
         const compact=returned.replace(/\s+/g,"");
         // Short VWorld cadastral labels do not include parent district; otherwise
         // don't allow a same-named dong from a different 시군구.
-        if(returned.includes(" ") && (returned.includes("특별시")||returned.includes("광역시")||returned.includes("경기도")||returned.includes("경상")||returned.includes("충청"))){
-          if(expectedDistrict && !compact.startsWith(expectedDistrict))return false;
-        }
+        // 같은 이름의 동이 다른 시·군·구에 있을 수 있음 → 입력한 시·도/시·군·구가 모두 들어 있어야 함
+        if(returned.includes(" ") && districtTokens.some((t)=>!compact.includes(t)))return false;
         return true;
       };
-      const item=items.find(candidateMatches);
+      const matched=items.filter(candidateMatches);
+      // 시·군·구 없이 "장안동 432-1"처럼 넣었는데 여러 지역에 같은 지번이 있으면 임의로 고르지 않는다
+      const regionOf=(c: typeof items[number])=>(c.address?.parcel||"").split(/\s+/).slice(0,2).join(" ");
+      const regions=[...new Set(matched.map(regionOf))];
+      if(expectedLot && !districtTokens.length && regions.length>1)
+        throw new Error(`같은 지번이 여러 지역에 있습니다: ${matched.map((c)=>c.address?.parcel).filter(Boolean).join(" / ")} — 시·군·구까지 입력하세요.`);
+      const item=matched[0];
       if (!item?.point?.x || !item?.point?.y) {
         if (expectedLot && items.length) lastError = new Error(`VWorld의 조회 결과가 입력한 ${expectedLot.dong} ${expectedLot.mountain?"산 ":""}${expectedLot.lot}과 다릅니다. 다른 법정동 또는 산번지의 면적·법규를 합산하지 않았습니다.`);
         continue;
@@ -159,6 +167,7 @@ async function geocode(address: string, key: string, domain: string) {
         y: String(item.point.y),
       };
     } catch (error) {
+      if (error instanceof Error && error.message.startsWith("같은 지번이")) throw error;
       lastError = error instanceof Error ? error : new Error("알 수 없는 오류");
     }
   }
