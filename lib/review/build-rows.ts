@@ -13,7 +13,7 @@ import { assessParcelAssembly } from "../parcel-assembly";
 import { ORDINANCE_TOPICS, NATIONAL_ARTICLES, lhCriterionRow } from "./collect-topics";
 import { classifyDesignations, NEW_TOWN_HINT } from "./special-zones";
 import { assessLhExclusion, VERDICT_LABEL, type ExclusionVerdict } from "./lh-exclusions";
-import { AIR_BASES, airDefenseLimit, flightSafetyLimit, parseAirDefenseAmsl, parseFlightSafety, type HeightLimit } from "./height-limits";
+import { nearestAirBase, seoulStreetHeight, airDefenseLimit, flightSafetyLimit, parseAirDefenseAmsl, parseFlightSafety, type HeightLimit } from "./height-limits";
 import { keySentencesFor } from "../report/format";
 import { extractParkingRules, extractLhMechRule, describeTiers, type ParkingRule } from "./parking-rules";
 import type { ReviewRow, RowStatus, SiteInput, SourceRef, UseKind } from "./types";
@@ -957,6 +957,14 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
       const fs = parseFlightSafety(d.name) ?? parseFlightSafety(eum);
       if (fs) limits.push(flightSafetyLimit(fs, site, ground));
     }
+    // 서울 가로구역별 최고높이: 지구단위·정비구역·재정비촉진지구 등은 해당 계획 높이가 우선(운영지침 제3조③)
+    const ph = rows.get("plan.height");
+    const planHeightOk = !!ph && ["verified", "user"].includes(ph.status) && typeof ph.params?.maxHeight === "number";
+    const exempt = des.some((d) => /지구단위계획|정비구역|재정비촉진|소규모주택정비|시장정비/.test(d.name)) || districtPlanOf(review);
+    if (/^서울/.test(ctx.address.trim()) && des.some((d) => /가로구역/.test(d.name)) && !planHeightOk && !exempt && zoneName) {
+      const st = seoulStreetHeight({ zone: zoneName, roads: [...(review?.siteFacts?.roads ?? []), ...(review?.siteFacts?.designations ?? []).filter((d) => /(광로|대로|중로|소로)\d?류/.test(d.name.replace(/\s+/g, ""))).map((d) => ({ name: d.name, minWidth: roadClassMin(d.name) }))], bbox: review?.parcel?.bbox });
+      if (st) limits.push(st);
+    }
     if (limits.length) {
       const h = rows.get("plan.height");
       const planOk = !!h && ["verified", "user"].includes(h.status) && typeof h.params?.maxHeight === "number";
@@ -967,7 +975,7 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
       const military: SourceRef[] = [
         { title: "군사기지 및 군사시설 보호법", article: "제10조(비행안전구역에서의 금지 또는 제한)·별표 1", url: lawUrl("군사기지 및 군사시설 보호법"), kind: "law",
           excerpt: "전술항공작전기지의 제3구역 제5구역 또는 제6구역 … 일정 구역의 지표면으로부터 45미터 높이 이내에서 그 구역의 표면높이 이상인 건축물의 건축 … 할 수 있다", highlights: ["45미터"] },
-        ...(limits.some((l) => /비행안전/.test(l.label) && l.verified) ? [{ title: AIR_BASES[0].source, url: AIR_BASES[0].sourceUrl, kind: "api" as const, excerpt: "RWY19 THR 68.1 ft · RWY20 THR 68.4 ft · RWY02 THR 93.2 ft" }] : []),
+        ...(() => { const b = site && limits.some((l) => /비행안전/.test(l.label) && l.verified) ? nearestAirBase(site) : null; return b ? [{ title: b.source, url: b.sourceUrl, kind: "api" as const, excerpt: `${b.name} 기본표면 끝 표고 ${b.basicEndElev}m · 중심선 최고 ${b.centerlineMaxElev}m` }] : []; })(),
         ...(review?.ground ? [{ title: review.ground.source, url: review.ground.url, kind: "api" as const, excerpt: `지반고 해발 ${review.ground.elevation}m` }] : []),
       ];
       const head = (h?.content ?? "").split("\n").filter((l) => !l.startsWith("· 대공") && !l.startsWith("· 비행") && !l.startsWith("→ 적용"));
@@ -1229,6 +1237,14 @@ function attachCollected(rows: Map<string, ReviewRow>, review: SiteReviewResult 
     perRow.set(rowId, (perRow.get(rowId) ?? 0) + 1);
     add(rowId, { title: `${notice!.title} (공고문)`, page: q.page, url: notice!.pdfUrl ?? notice!.url, excerpt: q.quote, verbatim: true, highlights: keySentences(q.quote, rowId), kind: "lh" });
   }
+}
+
+/** 도시계획도로 규모(소로2류 등) → 최소 폭(m) */
+function roadClassMin(name: string): number | null {
+  const m = name.replace(/\s+/g, "").match(/(광로|대로|중로|소로)([123])류/);
+  if (!m) return null;
+  const T: Record<string, number> = { 광로1: 70, 광로2: 50, 광로3: 40, 대로1: 35, 대로2: 30, 대로3: 25, 중로1: 20, 중로2: 15, 중로3: 12, 소로1: 10, 소로2: 8, 소로3: 4 };
+  return T[m[1] + m[2]] ?? null;
 }
 
 function applyPatch(rows: Map<string, ReviewRow>, patch: RowPatch, entryTitle: string) {
