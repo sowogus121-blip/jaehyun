@@ -31,10 +31,12 @@ export const ROW_ORDER: Array<{ id: string; group: string; sub?: string; section
   { id: "site.overlay", group: "중첩 규제", section: "site" },
   { id: "plan.override", group: "상위계획 반영", section: "planning" },
   { id: "plan.district", group: "지구단위계획", section: "planning" },
+  { id: "plan.gosi-bulk", group: "지구단위계획", sub: "일괄 변경고시", section: "planning" },
   { id: "plan.use", group: "건축행위 가능 여부", section: "planning" },
   { id: "plan.bcrfar", group: "건폐율 / 용적률", section: "planning" },
   { id: "plan.relax", group: "공공임대 용적률 완화", section: "planning" },
   { id: "plan.height", group: "최고높이", section: "planning" },
+  { id: "plan.lines", group: "건축한계선·차량출입", section: "planning" },
   { id: "type.urban", group: "주택유형·사업승인", sub: "도시형생활주택 요건", section: "planning" },
   { id: "type.approval", group: "주택유형·사업승인", sub: "사업계획승인 대상", section: "planning" },
   { id: "bld.sunlight", group: "정북일조", section: "building" },
@@ -806,7 +808,7 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
   // ── 서울 지구단위계획: 서울도시공간포털 획지 결정내용 (모든 서울 지구단위계획구역 필지 자동 적용) ──
   if (review?.seoulDistrictPlan) {
     const renewal = (review.siteFacts?.designations ?? []).some((d) => /재정비촉진/.test(d.name) && d.conflict !== "접함");
-    for (const patch of seoulPlanRows(review.seoulDistrictPlan, { renewal })) {
+    for (const patch of seoulPlanRows(review.seoulDistrictPlan, { renewal, zone: zoneName })) {
       const cur = rows.get(patch.id);
       // 원문 대조로 등록한 라이브러리 계획값이 포털 자료보다 최신이면 라이브러리 유지
       const libDate = Math.max(0, ...(cur?.sources ?? []).filter((x) => x.kind === "plan" && libRows.has(patch.id)).map((x) => Date.parse(x.effectiveDate ?? "") || 0));

@@ -19,3 +19,40 @@ describe("서울도시공간포털 지구단위계획 획지 → 법규검토표
     expect(get("zone.renewal-promotion").status).toBe("verified");
   });
 });
+
+import { matchSeoulBulkGosi, zoneMatches } from "../lib/review/seoul-bulk-gosi";
+import { lengthAlongBoundary } from "../lib/server/seoul-upis";
+
+describe("서울 지구단위 일괄고시 · 건축한계선", () => {
+  it("구역명 정규화 일치", () => {
+    expect(zoneMatches("장안평 일대", "장안평일대 지구단위계획구역")).toBe(true);
+    expect(zoneMatches("논현", "논현지구")).toBe(true);
+    expect(zoneMatches("대치", "대치택지개발지구")).toBe(false);
+  });
+  it("장안평일대 일반상업: 용적률체계 개편(474)·비주거(248) 해당, 임대완화(640)는 주거지역만", () => {
+    const hits = matchSeoulBulkGosi("장안평일대 지구단위계획구역", "일반상업지역");
+    const by = (no: string) => hits.find((h) => h.gosi.no === no);
+    expect(by("2025-474")?.applies).toBe(true);
+    expect(by("2025-248")?.applies).toBe(true);
+    expect(by("2025-640")?.applies).toBe(false);
+    expect(by("2026-487")?.applies).toBe(false);
+    expect(by("2026-486")).toBeUndefined();
+  });
+  it("2026-486 대상 구역은 고시 전 획지 도형의 공동주택 불허를 삭제", () => {
+    const lot = { ...CHEONHO_LOT, zoneName: "구의사거리 지구단위계획구역", restrictDate: "2025-10-31", nonuseText: "- 「건축법 시행령」 별표1 제2호의 공동주택\n- 위락시설" };
+    const rows = seoulPlanRows(lot, { renewal: false, zone: "준주거지역" });
+    const use = rows.find((r) => r.id === "plan.use")!;
+    expect(use.params?.useApartment).toBe("allowed");
+    expect(use.content).toContain("2026-486");
+    expect(rows.find((r) => r.id === "plan.gosi-bulk")?.content).toContain("2026-486");
+  });
+  it("건축한계선 → 건축 가능 면적 행", () => {
+    const ring = [[0, 0], [50, 0], [50, 30], [0, 30], [0, 0]];
+    expect(Math.round(lengthAlongBoundary([[[0, 0.5], [50, 0.5]]], ring))).toBe(50);
+    expect(Math.round(lengthAlongBoundary([[[0, 15], [50, 15]]], ring))).toBe(0);
+    const lot = { ...CHEONHO_LOT, lines: { siteArea: 1500, perimeter: 160, lines: [{ kind: "건축한계선" as const, distance: 3, length: 50 }], noVehicleLength: 30, setbackLoss: 150 } };
+    const row = seoulPlanRows(lot, { renewal: false }).find((r) => r.id === "plan.lines")!;
+    expect(row.params).toMatchObject({ buildableArea: 1350 });
+    expect(row.content).toContain("차량출입불허구간");
+  });
+});

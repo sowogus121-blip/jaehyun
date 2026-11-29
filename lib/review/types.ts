@@ -74,7 +74,8 @@ export interface RuleParams {
   landscapeRatio?: number;      // % of site
   parkingApartment?: number;    // 대/세대
   parkingUrban?: number;        // 대/세대
-  parkingNonResSqm?: number;    // 비주거(근린생활시설) 시설면적 ㎡당 1대
+  parkingNonResSqm?: number;
+  buildableArea?: number;       // 지구단위계획 건축한계선 안쪽 면적(㎡) — 건축면적 상한    // 비주거(근린생활시설) 시설면적 ㎡당 1대
   lhSeismicHeight?: number;     // LH 매입제외: 이 높이 초과 시 내진설계범주 D 확인서
   lhHighRiseHeight?: number;    // LH 매입제외: 고층건축물 높이(이상)
   lhHighRiseFloors?: number;    // LH 매입제외: 고층건축물 층수(이상)

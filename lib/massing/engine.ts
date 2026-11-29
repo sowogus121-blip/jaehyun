@@ -239,7 +239,9 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
   if (blockers.length || missing.length) return empty();
 
   const bcrV = bcr as number, farV = farApplied as number;
-  const maxBuildingArea = A * bcrV / 100;
+  const buildableCap = params.buildableArea?.value as number | undefined;
+  const maxBuildingArea = Math.min(A * bcrV / 100, buildableCap && buildableCap > 0 ? buildableCap : Infinity);
+  if (buildableCap && buildableCap < A * bcrV / 100) conditions.push(`건축면적: 건축한계선 안쪽 ${fmt(buildableCap)}㎡로 제한 (건폐율 한도 ${fmt(A * bcrV / 100)}㎡보다 작음)`);
   const legalMaxFloorArea = A * farV / 100;
   let plannedBuildingArea = maxBuildingArea * a.floorPlateRatio / 100;
   if (scenario.unitsPerFloor > 0) {
@@ -397,7 +399,9 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
   ];
 
   formulas.push(
-    `최대 건축면적 = 대지 ${fmt(A, 2)}㎡ × 건폐율 ${bcrV}% = ${fmt(maxBuildingArea, 2)}㎡`,
+    buildableCap && buildableCap < A * bcrV / 100
+      ? `최대 건축면적 = min(대지 ${fmt(A, 2)}㎡ × 건폐율 ${bcrV}%, 건축한계선 안쪽 ${fmt(buildableCap, 2)}㎡) = ${fmt(maxBuildingArea, 2)}㎡`
+      : `최대 건축면적 = 대지 ${fmt(A, 2)}㎡ × 건폐율 ${bcrV}% = ${fmt(maxBuildingArea, 2)}㎡`,
     `법규상 최대 연면적(용적률 산정) = ${fmt(A, 2)}㎡ × ${fmt(farV)}% = ${fmt(legalMaxFloorArea, 2)}㎡`,
     scenario.unitsPerFloor > 0
       ? `계획 건축면적 = min(기준층 ${scenario.unitsPerFloor}${word} × ${fmt(grossPerUnit, 2)}㎡, 최대 건축면적) = ${fmt(plannedBuildingArea, 2)}㎡`

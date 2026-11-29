@@ -6,7 +6,7 @@
  */
 const PORTAL = "https://urban.seoul.go.kr";
 const WFS = "http://98.33.2.225:6080/arcgis/rest/services/UPIS/20200526_WFS/MapServer";
-const LAYER_FALLBACK: Record<string, number> = { UPIS_C_UQ162: 34, UPIS_C_UQ161: 28 };
+const LAYER_FALLBACK: Record<string, number> = { UPIS_C_UQ162: 34, UPIS_C_UQ161: 28, LP_PA_CBND: 1, UPIS_C_UQ163_AS: 30, UPIS_C_UQ163_LM: 31, UPIS_C_UQ163_WA: 32, UPIS_C_UQ163_WS: 33, UPIS_C_UQ166_LM: 38 };
 
 export interface SeoulPlanLot {
   zoneName: string | null;        // 지구단위계획구역 명
@@ -20,7 +20,19 @@ export interface SeoulPlanLot {
   dataDate: string | null;        // 도형 작성일
   decisionDate: string | null;    // 결정조서 일자 (WTNNC_SN의 날짜)
   planCode: string | null;        // PL001 일반 · PL002 획지단위개발 등
+  restrictDate?: string | null;   // 획지 결정내용 도형 갱신일 (RESTRICT_N의 날짜)
+  lines?: SeoulLotLines | null;   // 대지 경계에 걸친 건축한계선·지정선·벽면선·차량출입불허구간
+  recentBulkGosi?: Array<{ no: string; date: string; title: string }>; // 큐레이션 목록에 없는 최근 서울시 일괄고시
   portalUrl: string;
+}
+
+export interface SeoulLotLine { kind: "건축한계선" | "건축지정선" | "벽면한계선" | "벽면지정선"; distance: number | null; length: number }
+export interface SeoulLotLines {
+  siteArea: number;                 // 도형상 대지면적
+  perimeter: number;
+  lines: SeoulLotLine[];            // 대지 경계를 따라 걸친 길이(m)와 후퇴거리(m)
+  noVehicleLength: number;          // 차량출입불허구간이 대지 경계에 걸친 길이(m)
+  setbackLoss: number;              // Σ 후퇴거리 × 길이 (㎡) — 건축 가능 면적에서 빠지는 면적(모서리 중복 무시)
 }
 
 let layerIds: Record<string, number> | null = null;
@@ -81,7 +93,84 @@ export async function querySeoulDistrictPlan(lon: number, lat: number): Promise<
     nonuseCode: code("NONUSE"), encuseCode: code("ENCUSE"), permissionCode: code("PERMISSION"), designCode: code("DESIGN"),
     nonuseText, encuseText, permissionText, designText,
     dataDate: created, planCode: code("PLAN_CODE"),
+    restrictDate: (() => { const m = String(a.RESTRICT_N ?? "").match(/(20\d{2})(\d{2})(\d{2})\d{4}$/); return m ? `${m[1]}-${m[2]}-${m[3]}` : null; })(),
     decisionDate: (() => { const m = String(zone?.WTNNC_SN ?? "").match(/UTZ(\d{4})(\d{2})(\d{2})/); return m ? `${m[1]}-${m[2]}-${m[3]}` : null; })(),
     portalUrl: `${PORTAL}/view/map/main.html`,
   };
+}
+
+type Ring = number[][];
+const LINE_LAYERS: Array<[string, SeoulLotLine["kind"]]> = [["UPIS_C_UQ163_LM", "건축한계선"], ["UPIS_C_UQ163_AS", "건축지정선"], ["UPIS_C_UQ163_WA", "벽면한계선"], ["UPIS_C_UQ163_WS", "벽면지정선"]];
+
+async function queryJson(url: string, body?: URLSearchParams) {
+  const r = await timed(proxied(url), body ? { method: "POST", body, headers: { "Content-Type": "application/x-www-form-urlencoded" } } : {});
+  if (!r.ok) throw new Error(`서울도시공간포털 HTTP ${r.status}`);
+  return await r.json() as { features?: Array<{ attributes: Record<string, unknown>; geometry?: { rings?: Ring[]; paths?: Ring[] } }>; error?: { message?: string } };
+}
+
+const segDist = (p: number[], a: number[], b: number[]) => {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
+  const t = L2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)) : 0;
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+};
+/** 선형 도형 중 대지 경계에서 tol(m) 이내를 지나는 길이 */
+export function lengthAlongBoundary(paths: Ring[], ring: Ring, tol = 3): number {
+  let len = 0;
+  for (const path of paths) for (let i = 0; i + 1 < path.length; i++) {
+    const a = path[i], b = path[i + 1], seg = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(seg));
+    for (let k = 0; k < n; k++) {
+      const p = [a[0] + (b[0] - a[0]) * (k + 0.5) / n, a[1] + (b[1] - a[1]) * (k + 0.5) / n];
+      let best = Infinity;
+      for (let j = 0; j + 1 < ring.length; j++) best = Math.min(best, segDist(p, ring[j], ring[j + 1]));
+      if (best <= tol) len += seg / n;
+    }
+  }
+  return len;
+}
+const ringArea = (r: Ring) => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+
+/** 대지(PNU) 경계에 걸친 지구단위계획 건축선·차량출입불허구간 (EPSG:5186, m 단위) */
+export async function querySeoulLotLines(pnu: string): Promise<SeoulLotLines | null> {
+  const ids = await layers();
+  const cbnd = ids.LP_PA_CBND ?? 1;
+  const parcel = await queryJson(`${WFS}/${cbnd}/query?where=${encodeURIComponent(`PNU='${pnu.replace(/[^0-9]/g, "")}'`)}&outFields=PNU&returnGeometry=true&outSR=5186&f=json`);
+  const ring = parcel.features?.[0]?.geometry?.rings?.[0];
+  if (!ring) return null;
+  const geometry = JSON.stringify({ rings: [ring], spatialReference: { wkid: 5186 } });
+  const near = (layer: number) => queryJson(`${WFS}/${layer}/query`, new URLSearchParams({ geometry, geometryType: "esriGeometryPolygon", inSR: "5186", outSR: "5186", spatialRel: "esriSpatialRelIntersects", distance: "2", units: "esriSRUnit_Meter", outFields: "*", returnGeometry: "true", f: "json" }))
+    .then((j) => j.features ?? []).catch(() => []);
+  const lines: SeoulLotLine[] = [];
+  for (const [name, kind] of LINE_LAYERS) {
+    const id = ids[name]; if (id === undefined) continue;
+    for (const f of await near(id)) {
+      const length = lengthAlongBoundary(f.geometry?.paths ?? [], ring);
+      if (length < 1) continue;
+      const d = Number(f.attributes.DGM_LT);
+      lines.push({ kind, distance: Number.isFinite(d) && d > 0 && d < 20 ? d : null, length: Math.round(length * 10) / 10 });
+    }
+  }
+  const noVehicle = ids.UPIS_C_UQ166_LM !== undefined ? await near(ids.UPIS_C_UQ166_LM) : [];
+  const noVehicleLength = Math.round(noVehicle.reduce((s, f) => s + lengthAlongBoundary(f.geometry?.paths ?? [], ring), 0) * 10) / 10;
+  const perimeter = ring.reduce((s, p, i) => i ? s + Math.hypot(p[0] - ring[i - 1][0], p[1] - ring[i - 1][1]) : 0, 0);
+  const setbackLoss = Math.round(lines.filter((l) => l.kind === "건축한계선" || l.kind === "건축지정선").reduce((s, l) => s + (l.distance ?? 0) * l.length, 0));
+  return { siteArea: Math.round(ringArea(ring) * 10) / 10, perimeter: Math.round(perimeter * 10) / 10, lines, noVehicleLength, setbackLoss };
+}
+
+/** 서울도시공간포털 결정고시 목록에서 'N개 지구단위계획' 일괄고시 (큐레이션 이후 새 고시 감지용) */
+export async function queryRecentSeoulBulkGosi(known: string[], since: string): Promise<Array<{ no: string; date: string; title: string }>> {
+  const out = new Map<string, { no: string; date: string; title: string }>();
+  for (const kw of ["개 지구단위계획", "개 구역"]) {
+    try {
+      const r = await timed(`${PORTAL}/ntfc/getNtfcList.json`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ keywordList: [kw], pageNo: 1, pageSize: 30 }) });
+      if (!r.ok) continue;
+      const j = await r.json() as { content?: Array<{ noticeCode?: string; noticeNo?: string; noticeDate?: string; title?: string }> };
+      for (const v of j.content ?? []) {
+        const date = (v.noticeDate ?? "").slice(0, 10);
+        if (!v.noticeNo || !/^11000/.test(v.noticeCode ?? "") || date < since || known.includes(v.noticeNo)) continue;
+        if (!/\d+\s*개/.test(v.title ?? "")) continue;
+        out.set(v.noticeNo, { no: v.noticeNo, date, title: (v.title ?? "").replace(/\s+/g, " ").trim() });
+      }
+    } catch { /* 목록 조회 실패는 무시 */ }
+  }
+  return [...out.values()];
 }
