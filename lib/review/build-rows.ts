@@ -812,7 +812,25 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
       const libDate = Math.max(0, ...(cur?.sources ?? []).filter((x) => x.kind === "plan" && libRows.has(patch.id)).map((x) => Date.parse(x.effectiveDate ?? "") || 0));
       const upisDate = Date.parse(review.seoulDistrictPlan.decisionDate ?? review.seoulDistrictPlan.dataDate ?? "") || 0;
       if (cur && cur.status === "verified" && libDate > upisDate) continue;
-      applyPatch(rows, { ...patch, params: patch.params ? { ...(cur?.params ?? {}), ...patch.params } : cur?.params }, "서울도시공간포털");
+      let merged = patch;
+      // 용도: 지구단위계획 불허용도 + 조례(용도지역 건축제한) 중 엄격한 쪽 — 예) 서울 일반상업 공동주택 단독 금지(별표 9)는 지구단위계획에 없어도 적용
+      if (patch.id === "plan.use" && cur && ["verified", "user"].includes(cur.status) && cur.params) {
+        const rank = { allowed: 0, conditional: 1, prohibited: 2 } as const;
+        const keys = ["useApartment", "useUrban", "useOfficetel"] as const;
+        const params = { ...(cur.params ?? {}), ...(patch.params ?? {}) };
+        const stricter: string[] = [];
+        for (const k of keys) {
+          const a = cur.params[k], b = patch.params?.[k];
+          if (a && b && rank[a] > rank[b]) { (params as Record<string, unknown>)[k] = a; stricter.push(k === "useApartment" ? "공동주택" : k === "useUrban" ? "도시형생활주택" : "오피스텔"); }
+        }
+        const fix = (t: string) => t.replace(/공동주택: (가능|조건부|불가)/, `공동주택: ${({ allowed: "가능", conditional: "조건부", prohibited: "불가" } as const)[params.useApartment as "allowed"] ?? "$1"}`)
+          .replace(/도시형생활주택: (가능|조건부|불가)/, `도시형생활주택: ${({ allowed: "가능", conditional: "조건부", prohibited: "불가" } as const)[params.useUrban as "allowed"] ?? "$1"}`);
+        merged = { ...patch, params,
+          content: stricter.length ? `${fix(patch.content ?? "")}\n조례(용도지역 건축제한) 추가 적용 — ${stricter.join("·")}: ${cur.content.split("\n").filter((l) => /공동주택|주거복합|도시형/.test(l)).slice(0, 2).join(" / ")}` : patch.content,
+          law: stricter.length ? `${patch.law} + ${cur.law}` : patch.law,
+          sources: [...(patch.sources ?? []), ...(stricter.length ? cur.sources : [])] };
+      }
+      applyPatch(rows, { ...merged, params: merged.params ? { ...(cur?.params ?? {}), ...merged.params } : cur?.params }, "서울도시공간포털");
     }
   }
   // ── 개정 추적: 라이브러리 검증 당시 조례 시행일보다 현재 조례 시행일이 늦으면 재대조 표시 ──
