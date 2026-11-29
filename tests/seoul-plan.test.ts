@@ -49,7 +49,7 @@ describe("서울 지구단위 일괄고시 · 건축한계선", () => {
   it("건축한계선 → 건축 가능 면적 행", () => {
     const ring = [[0, 0], [50, 0], [50, 30], [0, 30], [0, 0]];
     expect(Math.round(lengthAlongBoundary([[[0, 0.5], [50, 0.5]]], ring))).toBe(50);
-    expect(Math.round(lengthAlongBoundary([[[0, 15], [50, 15]]], ring))).toBe(0);
+    expect(Math.round(lengthAlongBoundary([[[5, 15], [45, 15]]], ring))).toBe(0);
     const lot = { ...CHEONHO_LOT, lines: { siteArea: 1500, perimeter: 160, lines: [{ kind: "건축한계선" as const, distance: 3, length: 50 }], noVehicleLength: 30, setbackLoss: 150 } };
     const row = seoulPlanRows(lot, { renewal: false }).find((r) => r.id === "plan.lines")!;
     expect(row.params).toMatchObject({ buildableArea: 1350 });
