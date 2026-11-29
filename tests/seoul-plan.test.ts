@@ -66,3 +66,11 @@ describe("구역 시행지침 보강", () => {
     expect(rows.find((r) => r.id === "plan.guide")?.content).toContain("생태면적률");
   });
 });
+
+describe("용도 문구 정리", () => {
+  it("결정조서 원문을 짧은 용도명·층 구분으로", async () => {
+    const { groupUses } = await import("../lib/review/seoul-plan-rows");
+    const g = groupUses("&lt;전층&gt; \n- 건축법시행령별표1제3,4호의근린생활시설중사무소 \n- 건축법시행령별표1제11호의노유자시설중아동관련시설,노인복지시설\n&lt;1층&gt;\n- 건축법시행령별표1제3호의제1종근린생활시설중소매점,휴게음식점");
+    expect(g).toEqual([{ scope: "전층", items: ["사무소", "아동관련시설", "노인복지시설"] }, { scope: "1층", items: ["소매점", "휴게음식점"] }]);
+  });
+});
