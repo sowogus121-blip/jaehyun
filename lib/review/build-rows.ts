@@ -922,6 +922,7 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
         urbanArea: (review?.landUse ?? []).some((l) => /도시지역|주거지역|상업지역|공업지역|녹지지역/.test(l.name)) || zoneNames.some((z) => /주거|상업|공업|녹지/.test(z)),
         roadFronting: allDes.some((d) => /(광로|대로|중로|소로)\d?류/.test(d.name.replace(/\s+/g, ""))) || (review?.siteFacts?.roads ?? []).length > 0,
         nearby: review?.nearbyFacilities ?? undefined,
+        inDistrictPlan: districtPlanOf(review) || allDes.some((d) => /지구단위계획/.test(d.name) && d.conflict !== "접함"),
         planPermitsHousing: (() => {
           const u = rows.get("plan.use");
           if (!u || !["verified", "user"].includes(u.status) || !u.params) return null;

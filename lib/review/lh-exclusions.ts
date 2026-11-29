@@ -40,6 +40,7 @@ export interface ExclusionContext {
   urbanArea: boolean;              // 도시지역
   roadFronting: boolean;           // 도시계획도로에 접함
   mechanicalPlanned?: boolean;     // 규모검토 기계식 사용 여부
+  inDistrictPlan?: boolean;        // 지구단위계획구역 포함 여부
   planPermitsHousing?: boolean | null; // 지구단위계획 등에서 공동주택·도생·오피스텔 중 하나라도 가능
   nearby?: Array<{ kind: string; name: string; distance: number }>; // 반경 내 시설 (주유소·숙박 등)
 }
@@ -85,6 +86,7 @@ export function assessLhExclusion(item: LhExclusion, c: ExclusionContext): Exclu
   if (/토지소유권|감정평가동의서/.test(t)) return r("applicant", "토지매매계약·감정평가동의서 제출");
   if (/내진설계범주/.test(t)) return r("design", "높이 60m 초과 시 내진설계범주 'D' 아님을 구조기술사 확인서로 증빙 (규모검토 높이 60m 초과 시 표시)");
   if (/고층건축물|지하안전평가|굴착깊이/.test(t)) return r("design", "30층 미만·높이 120m 미만, 굴착깊이 20m 미만(지하안전평가 비대상)으로 계획 — 규모검토에서 초과 시 불가 처리");
+  if (/지구단위계획상.*(불가|건축\(설계\)이불가)/.test(t) && c.inDistrictPlan === false) return r("clear", "지구단위계획구역 아님");
   if (/지구단위계획상.*(불가|건축\(설계\)이불가)/.test(t)) return c.planPermitsHousing === false ? r("excluded", "지구단위계획상 공동주택·도시형생활주택·오피스텔 모두 불가") : c.planPermitsHousing ? r("clear", "지구단위계획상 신축 매입임대 용도(공동주택·도생·오피스텔 중) 건축 가능") : r("check", "지구단위계획 용도 확인 전");
   if (/선반영|변경될것으로판단/.test(t)) return r("design", "현행 지구단위계획·법령 기준으로만 설계 (변경 예정 사항 선반영 금지)");
   return r("check", "공고 원문 기준 해당 여부 판단");
