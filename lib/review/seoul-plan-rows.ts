@@ -5,6 +5,7 @@
 import type { SeoulPlanLot } from "../server/seoul-upis";
 import type { RowPatch } from "./library";
 import type { SourceRef, UseVerdict } from "./types";
+import { matchSeoulBulkGosi } from "./seoul-bulk-gosi";
 
 const pct = (v: string | null) => { const m = (v ?? "").replace(/,/g, "").match(/(\d+(?:\.\d+)?)\s*%/); return m ? Number(m[1]) : null; };
 const meters = (v: string | null) => { const m = (v ?? "").replace(/,/g, "").match(/(\d+(?:\.\d+)?)\s*m(?!²|2)/i); return m ? Number(m[1]) : null; };
@@ -41,7 +42,7 @@ export function useVerdictsFromNonuse(text: string | null): { apartment: UseVerd
   return { apartment, urban, officetel, notes: [...new Set(notes)] };
 }
 
-export function seoulPlanRows(lot: SeoulPlanLot, opts: { renewal: boolean }): RowPatch[] {
+export function seoulPlanRows(lot: SeoulPlanLot, opts: { renewal: boolean; zone?: string }): RowPatch[] {
   const src = (article: string, excerpt?: string, highlights?: string[]): SourceRef => ({
     title: `서울도시공간포털 지구단위계획 결정조서 — ${lot.zoneName ?? "지구단위계획구역"}`, article,
     url: lot.portalUrl, effectiveDate: lot.decisionDate ?? lot.dataDate ?? undefined, excerpt, highlights, kind: "plan",
@@ -49,8 +50,13 @@ export function seoulPlanRows(lot: SeoulPlanLot, opts: { renewal: boolean }): Ro
   const base = pct(lot.stanFar), allow = pct(lot.permitFar), cap = pct(lot.maxFar), bcr = pct(lot.bcr);
   const baseH = (lot.top ?? "").match(/기준높이\s*(\d+(?:\.\d+)?)\s*m/);
   const h = baseH ? Number(baseH[1]) : meters(lot.top), fl = floors(lot.top);
-  const v = useVerdictsFromNonuse(lot.nonuseText);
   const zone = lot.zoneName ?? "지구단위계획구역";
+  const upisDate = lot.restrictDate ?? lot.dataDate ?? null;
+  const bulk = lot.zoneName ? matchSeoulBulkGosi(lot.zoneName, opts.zone) : [];
+  // 2026-486: 불허용도의 '공동주택'·'공동주택(주거복합 제외)' 삭제 — 획지 도형이 고시 전 자료면 고시 내용 우선
+  const useGosi = bulk.find((b) => b.applies && b.gosi.no === "2026-486" && (!upisDate || upisDate < b.gosi.date));
+  const nonuseForVerdict = useGosi && lot.nonuseText ? lot.nonuseText.split("\n").filter((l) => !/공동주택/.test(l) || /기숙사/.test(l)).join("\n") : lot.nonuseText;
+  const v = useVerdictsFromNonuse(nonuseForVerdict);
   const dateNote = `결정조서 ${lot.decisionDate ?? "-"} · 도형 작성 ${lot.dataDate ?? "-"}`;
   const rows: RowPatch[] = [{
     id: "zone.district-plan",
@@ -85,6 +91,7 @@ export function seoulPlanRows(lot: SeoulPlanLot, opts: { renewal: boolean }): Ro
     id: "plan.use",
     content: [
       lot.nonuseText ? `불허용도 ${lot.nonuseCode ?? ""}: ${v.notes.length ? v.notes.join(" · ") : "공동주택·도생·오피스텔 불허 문구 없음"}` : "",
+      useGosi ? `서울시고시 ${useGosi.gosi.no}(${useGosi.gosi.date})로 불허용도의 공동주택 삭제 — 획지 도형(${upisDate ?? "-"})은 고시 전 자료라 고시 기준 적용` : "",
       `· 공동주택: ${label(v.apartment)} · 도시형생활주택: ${label(v.urban)} · **오피스텔: ${label(v.officetel)}**`,
       lot.encuseText ? `권장용도 ${lot.encuseCode ?? ""}: ${short(lot.encuseText)}` : "",
       lot.permissionText ? `허용용도: ${short(lot.permissionText)}` : "",
@@ -94,6 +101,34 @@ export function seoulPlanRows(lot: SeoulPlanLot, opts: { renewal: boolean }): Ro
     params: { useApartment: v.apartment, useUrban: v.urban, useOfficetel: v.officetel },
     sources: [src("불허용도", lot.nonuseText ?? undefined, ["공동주택", "도시형", "오피스텔"].filter((k) => (lot.nonuseText ?? "").includes(k)))],
   });
+  if (bulk.length || lot.recentBulkGosi?.length) {
+    const lines = bulk.map((b) => {
+      const reflect = !b.applies ? "" : b.gosi.upisReflected ? (upisDate && upisDate >= b.gosi.date ? ` → 획지 도형(${upisDate}) 반영됨` : ` → 획지 도형(${upisDate ?? "-"})보다 최신: 고시 내용 우선`) : " → 지구단위계획 수치와 별도로 적용";
+      return `· ${b.applies ? "" : "(비해당) "}서울시고시 ${b.gosi.no} (${b.gosi.date}) ${b.gosi.effect}${b.applies ? reflect : ` — ${b.reason}`}`;
+    });
+    const fresh = (lot.recentBulkGosi ?? []).map((g) => `· 신규 일괄고시 ${g.no} (${g.date}) ${g.title} — 대상 구역 목록 미등록: 고시문 '대상' 표에서 ${zone} 포함 여부 확인`);
+    rows.push({
+      id: "plan.gosi-bulk",
+      content: [...lines, ...fresh].join("\n"),
+      law: "서울특별시 지구단위계획 일괄 결정(변경) 고시", note: "여러 구역을 한 번에 바꾼 고시 — 고시문 '대상 구역' 표와 대조",
+      status: fresh.length ? "candidate" : "verified", missing: undefined,
+      sources: bulk.map((b) => ({ title: `서울특별시고시 제${b.gosi.no}호 — ${b.gosi.title}`, article: "대상 구역 · 결정(변경) 내용", url: encodeURI(b.gosi.url), effectiveDate: b.gosi.date, excerpt: b.gosi.effect, kind: "plan" as const })),
+    });
+  }
+  if (lot.lines && (lot.lines.lines.length || lot.lines.noVehicleLength > 0)) {
+    const L = lot.lines;
+    const items = L.lines.map((l) => `${l.kind}${l.distance ? ` ${l.distance}m 후퇴` : ""} — 대지 경계 약 ${Math.round(l.length)}m`);
+    if (L.noVehicleLength > 0) items.push(`차량출입불허구간 — 대지 경계 약 ${Math.round(L.noVehicleLength)}m (해당 변으로 차량 진출입 불가)`);
+    const buildable = L.setbackLoss > 0 ? Math.max(0, Math.round(L.siteArea - L.setbackLoss)) : null;
+    rows.push({
+      id: "plan.lines",
+      content: items.map((t) => `· ${t}`).join("\n") + (buildable !== null ? `\n건축한계선 안쪽 면적 ≈ ${buildable.toLocaleString()}㎡ (대지 ${Math.round(L.siteArea).toLocaleString()}㎡ − 후퇴 ${L.setbackLoss.toLocaleString()}㎡) → 규모검토 건축면적 상한에 반영` : ""),
+      law: `${zone} 결정조서 (건축선·차량출입)`, note: "서울도시공간포털 도형을 대지 경계와 겹쳐 산정(±1m) · 모서리 중복 미차감(보수적)",
+      status: "verified", missing: undefined,
+      params: buildable !== null ? { buildableArea: buildable } : undefined,
+      sources: [src("건축한계선·차량출입불허구간", items.join(" / "))],
+    });
+  }
   if (opts.renewal) rows.push({
     id: "zone.renewal-promotion",
     content: `재정비촉진지구 (포함) — 대지는 ${zone}로 관리되는 구역(존치관리구역 등)\n→ 촉진구역이 아니라 지구단위계획에 따라 개별 건축`,

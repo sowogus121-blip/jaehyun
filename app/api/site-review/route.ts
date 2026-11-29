@@ -5,7 +5,8 @@ import { collectOfficialDocuments } from "../../../lib/server/official-document-
 import { collectEumPlanDocuments } from "../../../lib/server/eum-gosi";
 import { checkNearbyFacilities, checkPlannedStations, checkTransit } from "../../../lib/server/transit";
 import { fetchEumDesignationText } from "../../../lib/review/eum-shared";
-import { querySeoulDistrictPlan } from "../../../lib/server/seoul-upis";
+import { querySeoulDistrictPlan, querySeoulLotLines, queryRecentSeoulBulkGosi } from "../../../lib/server/seoul-upis";
+import { KNOWN_BULK_NOS } from "../../../lib/review/seoul-bulk-gosi";
 import { NEW_TOWN_HINT } from "../../../lib/review/special-zones";
 import { findLatestLhPurchaseNotice } from "../../../lib/server/lh-notice";
 import { normalizeAssemblyAddresses, MAX_EXTRA_PARCELS } from "../../../lib/parcel-assembly";
@@ -319,7 +320,16 @@ export async function POST(request: NextRequest) {
     : Promise.resolve(null);
   // 서울 지구단위계획: 서울도시공간포털 획지 결정내용(용도·밀도·높이) — 서울 대상지는 항상 조회(구역 밖이면 null)
   const seoulPlanPromise = location?.x && location?.y && /^서울/.test((location.parcelAddress ?? address).trim())
-    ? querySeoulDistrictPlan(Number(location.x), Number(location.y)).catch((e) => { errors.push("서울도시공간포털 지구단위계획 조회 실패: " + (e instanceof Error ? e.message : "")); return null; })
+    ? querySeoulDistrictPlan(Number(location.x), Number(location.y))
+      .then(async (lot) => {
+        if (!lot) return lot;
+        const [lines, recentBulkGosi] = await Promise.all([
+          parcel?.pnu ? querySeoulLotLines(parcel.pnu).catch(() => null) : Promise.resolve(null),
+          queryRecentSeoulBulkGosi(KNOWN_BULK_NOS, "2025-01-01").catch(() => []),
+        ]);
+        return { ...lot, lines, recentBulkGosi };
+      })
+      .catch((e) => { errors.push("서울도시공간포털 지구단위계획 조회 실패: " + (e instanceof Error ? e.message : "")); return null; })
     : Promise.resolve(null);
   // LH 매입제외 ④·⑤: 주유소·충전소·화장장·사격장·숙박·위락시설 근접 여부
   const nearbyPromise = vworldKey && location?.x && location?.y
