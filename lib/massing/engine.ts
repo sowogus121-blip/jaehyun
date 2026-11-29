@@ -352,6 +352,16 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
   const basementArea = applied !== null ? Math.max(basementNeeded, 0) : equipmentArea;
   const totalFloorArea = aboveGroundArea + basementArea;
   if (floorsBelow >= 4) warnings.push(`지하 ${floorsBelow}층 필요: 굴토·공사비 부담 및 LH 지하층 지양 기준 확인`);
+  // LH 공고 매입제외: 고층건축물(30층·120m 이상), 지하안전평가 대상(굴착 20m 이상), 60m 초과 내진설계범주 D
+  if (lh) {
+    const hr = params.lhHighRiseHeight?.value as number | undefined, hf = params.lhHighRiseFloors?.value as number | undefined;
+    if ((hr && heightEstimate >= hr) || (hf && floorsAbove >= hf)) blockers.push(`LH 매입제외: 고층건축물(${hf ?? "-"}층 이상 또는 ${hr ?? "-"}m 이상) — 계획 ${floorsAbove}층·${fmt(heightEstimate)}m`);
+    const ex = params.lhExcavationDepth?.value as number | undefined;
+    const depth = floorsBelow > 0 ? floorsBelow * 3.5 + 1.5 : 0;
+    if (ex && depth >= ex) conditions.push(`검토요망: LH 매입제외 — 굴착깊이 약 ${fmt(depth)}m(지하 ${floorsBelow}층×3.5m+기초 1.5m 추정) ≥ ${ex}m면 지하안전평가 대상`);
+    const sh = params.lhSeismicHeight?.value as number | undefined;
+    if (sh && heightEstimate > sh) conditions.push(`LH: 높이 ${fmt(heightEstimate)}m > ${sh}m — 내진설계범주 'D' 아님을 구조기술사 확인서로 증빙(해당 시 매입제외)`);
+  }
 
   // 면적 배분 (계약면적)
   const otherCommon = (amenityArea + basementArea) * a.otherCommonRatio / 100;

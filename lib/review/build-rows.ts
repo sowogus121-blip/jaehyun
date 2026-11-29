@@ -922,7 +922,14 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
         urbanArea: (review?.landUse ?? []).some((l) => /도시지역|주거지역|상업지역|공업지역|녹지지역/.test(l.name)) || zoneNames.some((z) => /주거|상업|공업|녹지/.test(z)),
         roadFronting: allDes.some((d) => /(광로|대로|중로|소로)\d?류/.test(d.name.replace(/\s+/g, ""))) || (review?.siteFacts?.roads ?? []).length > 0,
         nearby: review?.nearbyFacilities ?? undefined,
+        planPermitsHousing: (() => {
+          const u = rows.get("plan.use");
+          if (!u || !["verified", "user"].includes(u.status) || !u.params) return null;
+          const v = [u.params.useApartment, u.params.useUrban, u.params.useOfficetel];
+          return v.every((x) => x === "prohibited") ? false : v.some((x) => x === "allowed" || x === "conditional") ? true : null;
+        })(),
       }));
+      const exText = exs.map((e) => e.text.replace(/\s+/g, "")).join(" ");
       const order: ExclusionVerdict[] = ["excluded", "conditional", "check", "design", "applicant", "clear"];
       const groups = order.map((v) => ({ v, items: assessed.filter((a) => a.verdict === v) })).filter((g) => g.items.length);
       const lines = groups.flatMap((g) => g.v === "clear"
@@ -937,6 +944,11 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
         law: `${notice!.title} '매입 제외 대상' ①~${exs[exs.length - 1].no} (${exs.length}개 항목)`,
         note: "공고문 항목 전체를 자동 대조 · '설계로 충족'은 규모검토·설계 조건, '신청인 서류'는 매도신청 시 소명 사항",
         status: notice?.isCurrent ? "verified" : "candidate",
+        params: {
+          ...(/내진설계범주/.test(exText) ? { lhSeismicHeight: 60 } : {}),
+          ...(/고층건축물/.test(exText) ? { lhHighRiseHeight: 120, lhHighRiseFloors: 30 } : {}),
+          ...(/굴착깊이20/.test(exText) ? { lhExcavationDepth: 20 } : {}),
+        },
         sources: noticeSource ? [{ ...noticeSource, excerpt: exs.map((e) => `${e.no} ${e.text}`).join(" ").slice(0, 1500) }] : [],
       });
     }

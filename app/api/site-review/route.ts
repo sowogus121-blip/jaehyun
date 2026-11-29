@@ -321,7 +321,7 @@ export async function POST(request: NextRequest) {
     ? checkNearbyFacilities(Number(location.x), Number(location.y), parcel?.bbox ?? null, vworldKey, request.nextUrl.origin).catch(() => null)
     : Promise.resolve(null);
   // 토지이음 '다른 법령에 따른 지역·지구' 원문 (위탁고도 등 상세) — 서버에서 막히면 브라우저가 채운다
-  const eumTextPromise = parcel?.pnu ? fetchEumDesignationText(parcel.pnu).catch(() => null) : Promise.resolve(null);
+  const eumTextPromise = parcel?.pnu ? fetchEumDesignationText(parcel.pnu).catch(() => null).then((t) => t ?? fetchEumDesignationText(parcel!.pnu!).catch(() => null)) : Promise.resolve(null);
 
   // "독산동 151-10"처럼 시·도를 생략한 입력도 VWorld가 돌려준 전체 지번주소로 관할 지자체·LH 본부를 판정한다.
   // VWorld 지번주소가 '남양읍 남양리 2000'처럼 시·도 없이 오면 입력 주소를 쓴다(관할 지자체 오판 방지).
