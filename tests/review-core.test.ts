@@ -432,3 +432,16 @@ describe("상위계획 미반영이면 규모검토 보류", () => {
     expect(row(rows, "plan.height").params?.maxHeight).toBe(70);
   });
 });
+
+describe("조례 개정 추적", () => {
+  it("라이브러리 검증 이후 조례가 개정되면 검증값을 재대조 대상으로 내린다", () => {
+    const addr = "서울특별시 강동구 성내동 9999";
+    const r = review({ address: addr, zone: "일반상업지역", area: 900, ordinances: ["서울특별시 도시계획 조례"] });
+    r.ordinances[0].enforcementDate = "20270101";
+    const use = row(buildRows(site(addr), r), "plan.use");
+    expect(use.status).toBe("candidate");
+    expect(use.note).toContain("개정됨");
+    r.ordinances[0].enforcementDate = "20260713";
+    expect(row(buildRows(site(addr), r), "plan.use").status).toBe("verified");
+  });
+});

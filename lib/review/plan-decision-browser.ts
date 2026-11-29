@@ -20,6 +20,11 @@ async function getEuc(url: string, ms = 20_000): Promise<string> {
 }
 
 async function download(seq: string, path: string): Promise<Uint8Array> {
+  if (path.startsWith("/web/ac/DownloadBig.jsp")) {
+    const r = await fetch(`${EUM}${path}`, { signal: AbortSignal.timeout(90_000) });
+    if (!r.ok) throw new Error(`첨부 HTTP ${r.status}`);
+    return new Uint8Array(await r.arrayBuffer());
+  }
   const body = `file=${eucKrEncode(path).replace(/%2F/g, "/")}&gosi=Y&seq=${seq}&mobile_yn=`;
   const r = await fetch(`${EUM}/web/FileDownload.do`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body, signal: AbortSignal.timeout(60_000) });
   if (!r.ok) throw new Error(`첨부 HTTP ${r.status}`);
