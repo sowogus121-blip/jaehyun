@@ -28,3 +28,16 @@ describe("LH 매입제외 ①~⑱ 전체 대조 (2026 충북본부 공고)", () 
     expect(assessLhExclusion(ex[17], base).verdict).toBe("applicant");  // 토지소유권
   });
 });
+
+describe("2026 서울·충북 공고 추가 항목", () => {
+  const base = { designations: [] as string[], urbanArea: true, roadFronting: true };
+  const item = (text: string) => ({ no: "⑱", text });
+  it("내진설계범주 D·고층건축물·지구단위 용도·선반영", () => {
+    expect(assessLhExclusion(item("높이 60m를 초과하는 건축물 중 내진설계범주 “D”에 해당하여 특수전 단벽을 설치하는 등의 조치가 필요한 건축물"), base).verdict).toBe("design");
+    expect(assessLhExclusion(item("건축법 제2조에 따른 고층건축물(층수 30층 이상이거나 높이가 120m이상), 지하 안전평가 대상 건축물(굴착깊이 20미터 이상)"), base).verdict).toBe("design");
+    const dp = item("매도신청토지의 현재 지구단위계획상 신축매입임대주택 건축(설계)이 불가한 경우");
+    expect(assessLhExclusion(dp, { ...base, planPermitsHousing: true }).verdict).toBe("clear");
+    expect(assessLhExclusion(dp, { ...base, planPermitsHousing: false }).verdict).toBe("excluded");
+    expect(assessLhExclusion(item("지구단위계획 및 관련법령이 변경될 것으로 판단하여 설계도면에 선반영하여 작성한 경우"), base).verdict).toBe("design");
+  });
+});
