@@ -90,7 +90,7 @@ describe("운영 회귀검토", () => {
       ]) {
         try {
           const r = runScenario({ params, candidates, scenario: sc, assumptions: DEFAULT_ASSUMPTIONS, site: p.site });
-          log(`- 규모 ${sc.use}/${sc.parking}${sc.apply03 ? "/0.3" : ""}${sc.farMode !== "base" ? "/" + sc.farMode : ""}: ${r.feasibility} · ${r.units}세대 · 용적률 ${r.farApplied ?? "?"}% · 주차 ${r.parking.legal ?? "?"}대${r.parking.special03 != null ? `(0.3 ${r.parking.special03})` : ""} 기계식 ${r.parking.mechanical} · 불가 ${r.blockers.map((b) => short(b, 60)).join(";") || "-"} · 검토요망 ${r.conditions.filter((c) => c.startsWith("검토요망")).length}`);
+          log(`- 규모 ${sc.use}/${sc.parking}${sc.apply03 ? "/0.3" : ""}${sc.farMode !== "base" ? "/" + sc.farMode : ""}: ${r.feasibility} · ${r.units}세대 · 용적률 ${r.farApplied ?? "?"}% · 주차 ${r.parking.legal ?? "?"}대${r.parking.special03 != null ? `(0.3 ${r.parking.special03})` : ""} 기계식 ${r.parking.mechanical} · 지하 ${r.floorsBelow}층 · 지상 ${r.floorsAbove}층 · 건축면적 ${Math.round(r.plannedBuildingArea ?? 0)}㎡ · 불가 ${r.blockers.map((b) => short(b, 60)).join(";") || "-"} · 검토요망 ${r.conditions.filter((c) => c.startsWith("검토요망")).length} · ${r.conditions.filter((c) => /굴착|건축한계선|기계식|LH/.test(c)).map((c) => short(c, 110)).join(" ; ")}`);
           if (sc.id === "a") {
             const sheet = buildDetailedOverview(p, r);
             log(`  - 상세 개요표 시트 "${sheet.name}" 셀 ${Object.keys(sheet.cells).length}개 · 요약행 ${summaryRows(r).length}`);

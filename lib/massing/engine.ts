@@ -239,7 +239,8 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
   if (blockers.length || missing.length) return empty();
 
   const bcrV = bcr as number, farV = farApplied as number;
-  const buildableCap = params.buildableArea?.value as number | undefined;
+  const setbackLoss = params.setbackLoss?.value as number | undefined;
+  const buildableCap = setbackLoss && setbackLoss > 0 ? A - setbackLoss : undefined;
   const maxBuildingArea = Math.min(A * bcrV / 100, buildableCap && buildableCap > 0 ? buildableCap : Infinity);
   if (buildableCap && buildableCap < A * bcrV / 100) conditions.push(`건축면적: 건축한계선 안쪽 ${fmt(buildableCap)}㎡로 제한 (건폐율 한도 ${fmt(A * bcrV / 100)}㎡보다 작음)`);
   const legalMaxFloorArea = A * farV / 100;
