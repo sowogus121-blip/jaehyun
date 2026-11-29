@@ -61,3 +61,11 @@ describe("서울 가로구역별 높이 (고시 2024-300 산정구역)", () => {
     expect(nearestAirBase({ lat: 33.5, lon: 126.5 })).toBeNull();
   });
 });
+
+describe("대공방어 위탁고도 표기 변형", () => {
+  it("'위탁고도:' 없이 '해발134m' 로만 적힌 표기", async () => {
+    const { parseAirDefenseAmsl } = await import("../lib/review/height-limits");
+    expect(parseAirDefenseAmsl("대공방어협조구역(해발134m(지반+건축+옥탑 등))<군사기지 및 군사시설 보호법>")).toBe(134);
+    expect(parseAirDefenseAmsl("대공방어협조구역(위탁고도:해발163m(지반+건축+옥탑 등))")).toBe(163);
+  });
+});
