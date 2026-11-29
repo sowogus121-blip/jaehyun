@@ -309,6 +309,7 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
     if (!lh) reasons.push("LH 매입약정 사업 아님");
     if (!v03 || v03 === "prohibited") reasons.push("0.3대 특례 적용 근거가 법규검토표에서 확인되지 않음");
     if (types.some((t) => t.exclusive >= maxArea)) reasons.push(`전용 ${maxArea}㎡ 이상 타입 포함`);
+    if (scenario.use === "urban" && params.urbanParkingUseCondition?.value) reasons.push("지구단위계획상 도시형생활주택(소형주택)은 세대당 강화 주차대수를 확보해야 허용용도 — 0.3대로 줄이면 불허용도");
     const trv = params.transitReview?.value as "within" | "review" | "outside" | undefined;
     if (site.supplies.includes("youth") && !site.transitWithin500m && trv !== "within") {
       if (trv === "review") conditions.push(`검토요망: 청년형 0.3대 — 역세권 경계 거리(500m 초과 50m 이내)로 우선 반영 · 출구 위치·LH 인정 확인${params.transitReview?.note ? ` (${String(params.transitReview.note).replace(/^검토요망:\s*/, "").slice(0, 110)})` : ""}`);

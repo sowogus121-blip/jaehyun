@@ -477,7 +477,7 @@ const cheonhoSeongnae: LibraryEntry = {
       law: "서울특별시고시 제2025-552호 불허용도 결정조서 단서",
       note: "규모검토 도시형생활주택 시나리오에 강화 대수 적용",
       status: "verified", missing: undefined,
-      params: { parkingUrbanTiers: [{ maxArea: 30, ratio: 0.7 }, { maxArea: 60, ratio: 0.8 }] },
+      params: { parkingUrbanTiers: [{ maxArea: 30, ratio: 0.7 }, { maxArea: 60, ratio: 0.8 }], urbanParkingUseCondition: true },
       sources: [cheonho2025("불허용도 결정(변경) 조서 비고 (서울시보 p.641)", "주차대수 기준: [전용 60㎡ 이하] 0.6대/세대 → 0.8대/세대 조성 시 허용 : [전용 30㎡ 이하] 0.5대/세대 → 0.7대/세대 조성 시 허용", ["0.8대/세대", "0.7대/세대"])],
     }, {
       id: "plan.relax",
