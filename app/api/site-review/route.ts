@@ -4,6 +4,7 @@ import { searchOfficialSources } from "../../../lib/server/official-search";
 import { collectOfficialDocuments } from "../../../lib/server/official-document-ingest";
 import { collectEumPlanDocuments } from "../../../lib/server/eum-gosi";
 import { checkPlannedStations, checkTransit } from "../../../lib/server/transit";
+import { fetchEumDesignationText } from "../../../lib/review/eum-shared";
 import { NEW_TOWN_HINT } from "../../../lib/review/special-zones";
 import { findLatestLhPurchaseNotice } from "../../../lib/server/lh-notice";
 import { normalizeAssemblyAddresses, MAX_EXTRA_PARCELS } from "../../../lib/parcel-assembly";
@@ -306,6 +307,17 @@ export async function POST(request: NextRequest) {
         }).catch(() => [] as Awaited<ReturnType<typeof checkPlannedStations>>),
       ]).then(([t, planned]) => t ? { ...t, planned } : null)
     : Promise.resolve(null);
+  // 지반고 (대공방어협조구역 위탁고도·비행안전구역 표면높이를 지상 높이로 환산)
+  const groundPromise = location?.x && location?.y
+    ? fetch(`https://api.open-meteo.com/v1/elevation?latitude=${location.y}&longitude=${location.x}`, { signal: AbortSignal.timeout(6000) })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j: { elevation?: number[] } | null) => typeof j?.elevation?.[0] === "number"
+          ? { elevation: j.elevation[0], source: "Copernicus DEM GLO-90 (Open-Meteo Elevation API) — 추정 지반고 ±수 m", url: "https://open-meteo.com/en/docs/elevation-api" }
+          : null)
+        .catch(() => null)
+    : Promise.resolve(null);
+  // 토지이음 '다른 법령에 따른 지역·지구' 원문 (위탁고도 등 상세) — 서버에서 막히면 브라우저가 채운다
+  const eumTextPromise = parcel?.pnu ? fetchEumDesignationText(parcel.pnu).catch(() => null) : Promise.resolve(null);
 
   // "독산동 151-10"처럼 시·도를 생략한 입력도 VWorld가 돌려준 전체 지번주소로 관할 지자체·LH 본부를 판정한다.
   // VWorld 지번주소가 '남양읍 남양리 2000'처럼 시·도 없이 오면 입력 주소를 쓴다(관할 지자체 오판 방지).
@@ -674,6 +686,8 @@ export async function POST(request: NextRequest) {
   const resolvedPlanningStandards = planningStandards;
   const siteFacts = await siteFactsPromise;
   const transit = await transitPromise;
+  const ground = await groundPromise;
+  const eumDesignationText = await eumTextPromise;
   if (!dataKey) missing.push("DATA_GO_KR_API_KEY");
   if (lhNoticeResult.error) errors.push("LH 지역별 공식 공고 조사: " + lhNoticeResult.error);
   if (webSearch.status === "not-configured") missing.push("BRAVE_SEARCH_API_KEY");
@@ -700,6 +714,8 @@ export async function POST(request: NextRequest) {
     collected,
     siteFacts,
     transit,
+    ground,
+    eumDesignationText,
     // C1 use restriction is sourced to the 2026 LH guideline and user-
     // confirmed C1 map placement. It does NOT assert an official C1-2 sublot.
     ruleFindings: [],

@@ -118,3 +118,22 @@ export function pickDecisionRows(rows: GosiListRow[]): GosiListRow[] {
     .filter((r) => { const k = r.gosiNo.replace(/\s+/g, "") || r.seq; if (seen.has(k)) return false; seen.add(k); return true; })
     .slice(0, 80);
 }
+
+/** 토지이음 토지이용계획 열람 페이지의 '다른 법령 등에 따른 지역ㆍ지구등' 원문 (위탁고도·고시번호 등 상세 포함) */
+export function parseEumDesignationText(html: string): string | null {
+  const text = html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+  const m = text.match(/다른\s*법령\s*등에\s*따른\s*지역\s*[ㆍ·]\s*지구등\s*(.+?)(?:「토지이용규제 기본법 시행령」|토지이용계획\s*-\s*확인도면|$)/);
+  return m ? m[1].trim().slice(0, 6000) : null;
+}
+
+export async function fetchEumDesignationText(pnu: string): Promise<string | null> {
+  if (!/^\d{19}$/.test(pnu)) return null;
+  const r = await fetch(`https://www.eum.go.kr/web/ar/lu/luLandDet.jsp?pnu=${pnu}&mode=search&isNoScr=script&selGbn=umd`, { signal: AbortSignal.timeout(8000) });
+  if (!r.ok) return null;
+  const buf = await r.arrayBuffer();
+  const cs = (r.headers.get("content-type") ?? "").match(/charset=([\w-]+)/i)?.[1]?.toLowerCase() ?? "euc-kr";
+  let html = new TextDecoder(cs === "utf-8" ? "utf-8" : "euc-kr").decode(buf);
+  if (!/지역/.test(html)) html = new TextDecoder(cs === "utf-8" ? "euc-kr" : "utf-8").decode(buf);
+  return parseEumDesignationText(html);
+}

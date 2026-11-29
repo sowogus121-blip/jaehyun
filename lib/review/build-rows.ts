@@ -12,6 +12,7 @@ import { findArticle, zoneRatio, type Article } from "./articles";
 import { assessParcelAssembly } from "../parcel-assembly";
 import { ORDINANCE_TOPICS, NATIONAL_ARTICLES, lhCriterionRow } from "./collect-topics";
 import { classifyDesignations, NEW_TOWN_HINT } from "./special-zones";
+import { AIR_BASES, airDefenseLimit, flightSafetyLimit, parseAirDefenseAmsl, parseFlightSafety, type HeightLimit } from "./height-limits";
 import { keySentencesFor } from "../report/format";
 import { extractParkingRules, extractLhMechRule, describeTiers, type ParkingRule } from "./parking-rules";
 import type { ReviewRow, RowStatus, SiteInput, SourceRef, UseKind } from "./types";
@@ -843,6 +844,46 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
         status: "verified", missing: undefined,
         params: ban ? { useApartment: "prohibited", useUrban: "prohibited" } : undefined,
         sources: [gosiSrc(r.gosi, `건축물 결정조서 — ${p.label}`, r.useText ?? "", ["공동주택"])] } as ReviewRow);
+    }
+  }
+
+  // ── 높이 제한 종합: 계획 높이 vs 대공방어협조구역 위탁고도 vs 비행안전구역 표면높이 (지반고로 지상 높이 환산) ──
+  {
+    const des = (review?.siteFacts?.designations ?? []).filter((d) => d.conflict !== "접함");
+    const eum = review?.eumDesignationText ?? "";
+    const ground = review?.ground?.elevation ?? null;
+    const site = review?.location ? { lat: Number(review.location.y), lon: Number(review.location.x) } : null;
+    const limits: HeightLimit[] = [];
+    if (des.some((d) => /대공방어/.test(d.name))) {
+      const aa = parseAirDefenseAmsl(eum);
+      limits.push(aa !== null ? airDefenseLimit(aa, ground) : { label: "대공방어협조구역", aboveGround: null, detail: "위탁고도(해발 m)는 토지이용계획확인서 원문 표기 — 자동 조회 실패, 재조회 필요", verified: false });
+    }
+    for (const d of des.filter((x) => /비행안전/.test(x.name))) {
+      const fs = parseFlightSafety(d.name) ?? parseFlightSafety(eum);
+      if (fs) limits.push(flightSafetyLimit(fs, site, ground));
+    }
+    if (limits.length) {
+      const h = rows.get("plan.height");
+      const planOk = !!h && ["verified", "user"].includes(h.status) && typeof h.params?.maxHeight === "number";
+      const cands = [...(planOk ? [{ label: "계획 최고높이", aboveGround: h!.params!.maxHeight as number }] : []), ...limits.filter((l) => l.aboveGround !== null)] as Array<{ label: string; aboveGround: number }>;
+      const gov = cands.length ? cands.reduce((a, b) => (b.aboveGround < a.aboveGround ? b : a)) : null;
+      const lines = limits.map((l) => `· ${l.label}: ${l.aboveGround !== null ? `지상 ${l.aboveGround}m 이하` : "지상 높이 미산정"} — ${l.detail}`);
+      const allVerified = limits.every((l) => l.verified);
+      const military: SourceRef[] = [
+        { title: "군사기지 및 군사시설 보호법", article: "제10조(비행안전구역에서의 금지 또는 제한)·별표 1", url: lawUrl("군사기지 및 군사시설 보호법"), kind: "law",
+          excerpt: "전술항공작전기지의 제3구역 제5구역 또는 제6구역 … 일정 구역의 지표면으로부터 45미터 높이 이내에서 그 구역의 표면높이 이상인 건축물의 건축 … 할 수 있다", highlights: ["45미터"] },
+        ...(limits.some((l) => /비행안전/.test(l.label) && l.verified) ? [{ title: AIR_BASES[0].source, url: AIR_BASES[0].sourceUrl, kind: "api" as const, excerpt: "RWY19 THR 68.1 ft · RWY20 THR 68.4 ft · RWY02 THR 93.2 ft" }] : []),
+        ...(review?.ground ? [{ title: review.ground.source, url: review.ground.url, kind: "api" as const, excerpt: `지반고 해발 ${review.ground.elevation}m` }] : []),
+      ];
+      const head = (h?.content ?? "").split("\n").filter((l) => !l.startsWith("· 대공") && !l.startsWith("· 비행") && !l.startsWith("→ 적용"));
+      put({
+        id: "plan.height",
+        content: [...head, ...lines, gov ? `→ 적용 최고높이: 지상 ${gov.aboveGround}m (가장 낮은 값: ${gov.label})` : "→ 군사 고도제한 지상 높이 미산정"].join("\n"),
+        note: [h?.note, "대공방어협조구역은 위탁고도 초과 시 관할부대 협의(법 제13조) · 지반고는 DEM 추정값(±수 m)"].filter(Boolean).join(" · "),
+        status: h && ["verified", "user"].includes(h.status) && allVerified ? h.status : h?.status ?? "candidate",
+        params: { ...(h?.params ?? {}), ...(gov ? { maxHeight: gov.aboveGround } : {}) },
+        sources: [...(h?.sources ?? []), ...military],
+      });
     }
   }
 

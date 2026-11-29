@@ -6,6 +6,7 @@ import type { SiteReviewResult, UploadedDocument } from "@/lib/types";
 import { applyReview, duplicateProject, importProjectJson, loadProjects, newProject, rebuildRows, saveProjects } from "@/lib/project/store";
 import { resolvePlanDecision, serverBackend } from "@/lib/review/plan-decision";
 import { browserBackend, browserCanReachEum } from "@/lib/review/plan-decision-browser";
+import { fetchEumDesignationText } from "@/lib/review/eum-shared";
 import { ProjectsView, type NewProjectForm } from "./components/ProjectsView";
 import { LegalView } from "./components/LegalView";
 import { MassingView } from "./components/MassingView";
@@ -73,6 +74,11 @@ export default function Home() {
       setToast("공식자료 조회 완료 · 법규검토표를 갱신했습니다. 검토자 수정 행은 유지됩니다.");
       // 지구단위계획·산업단지 대상지: 토지이음 결정고시를 최신순으로 확인해 가구·획지와 건축물 결정내용을 적용
       const review = data as SiteReviewResult;
+      // 군사 고도제한 상세(위탁고도 등)는 토지이음 원문에만 있음: 서버가 못 가져왔으면 브라우저에서 직접 읽는다
+      if (!review.eumDesignationText && review.parcel?.pnu && (review.siteFacts?.designations ?? []).some((d) => /대공방어|비행안전/.test(d.name))) {
+        const text = await fetchEumDesignationText(review.parcel.pnu).catch(() => null);
+        if (text) { review.eumDesignationText = text; setProjects((list) => list.map((x) => (x.id === p.id && x.review ? rebuildRows({ ...x, review: { ...x.review, eumDesignationText: text } }) : x))); }
+      }
       const names = [...(review.siteFacts?.designations ?? []).map((d) => d.name), ...(review.landUse ?? []).map((l) => l.name)];
       if (names.some((n) => /지구단위|산업단지|택지개발|도시개발/.test(n))) {
         setToast("결정고시 최신순 확인 중… (토지이음)");
