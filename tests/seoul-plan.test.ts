@@ -52,7 +52,17 @@ describe("서울 지구단위 일괄고시 · 건축한계선", () => {
     expect(Math.round(lengthAlongBoundary([[[5, 15], [45, 15]]], ring))).toBe(0);
     const lot = { ...CHEONHO_LOT, lines: { siteArea: 1500, perimeter: 160, lines: [{ kind: "건축한계선" as const, distance: 3, length: 50 }], noVehicleLength: 30, setbackLoss: 150 } };
     const row = seoulPlanRows(lot, { renewal: false }).find((r) => r.id === "plan.lines")!;
-    expect(row.params).toMatchObject({ buildableArea: 1350 });
+    expect(row.params).toMatchObject({ setbackLoss: 150 });
     expect(row.content).toContain("차량출입불허구간");
+  });
+});
+
+describe("구역 시행지침 보강", () => {
+  it("장안평일대 일반상업: 높이·차량출입·생태면적률 조항 추가", () => {
+    const lot = { ...CHEONHO_LOT, zoneName: "장안평일대 지구단위계획구역", top: "60m이하" };
+    const rows = seoulPlanRows(lot, { renewal: false, zone: "일반상업지역" });
+    expect(rows.find((r) => r.id === "plan.height")?.content).toContain("간선이면부 40m");
+    expect(rows.find((r) => r.id === "plan.lines")?.content).toContain("직접 차량출입 불허");
+    expect(rows.find((r) => r.id === "plan.guide")?.content).toContain("생태면적률");
   });
 });

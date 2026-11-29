@@ -6,6 +6,7 @@ import type { SeoulPlanLot } from "../server/seoul-upis";
 import type { RowPatch } from "./library";
 import type { SourceRef, UseVerdict } from "./types";
 import { matchSeoulBulkGosi } from "./seoul-bulk-gosi";
+import { zoneGuideFor } from "./seoul-zone-guides";
 
 const pct = (v: string | null) => { const m = (v ?? "").replace(/,/g, "").match(/(\d+(?:\.\d+)?)\s*%/); return m ? Number(m[1]) : null; };
 const meters = (v: string | null) => { const m = (v ?? "").replace(/,/g, "").match(/(\d+(?:\.\d+)?)\s*m(?!²|2)/i); return m ? Number(m[1]) : null; };
@@ -122,12 +123,24 @@ export function seoulPlanRows(lot: SeoulPlanLot, opts: { renewal: boolean; zone?
     const buildable = L.setbackLoss > 0 ? Math.max(0, Math.round(L.siteArea - L.setbackLoss)) : null;
     rows.push({
       id: "plan.lines",
-      content: items.map((t) => `· ${t}`).join("\n") + (buildable !== null ? `\n건축한계선 안쪽 면적 ≈ ${buildable.toLocaleString()}㎡ (대지 ${Math.round(L.siteArea).toLocaleString()}㎡ − 후퇴 ${L.setbackLoss.toLocaleString()}㎡) → 규모검토 건축면적 상한에 반영` : ""),
+      content: items.map((t) => `· ${t}`).join("\n") + (buildable !== null ? `\n건축한계선 후퇴 면적 ≈ ${L.setbackLoss.toLocaleString()}㎡ (지적도 대지 ${Math.round(L.siteArea).toLocaleString()}㎡ 기준 안쪽 ≈ ${buildable.toLocaleString()}㎡) → 규모검토 건축면적 상한 = 대지면적 − 후퇴 면적` : ""),
       law: `${zone} 결정조서 (건축선·차량출입)`, note: "서울도시공간포털 도형을 대지 경계와 겹쳐 산정(±1m) · 모서리 중복 미차감(보수적)",
       status: "verified", missing: undefined,
-      params: buildable !== null ? { buildableArea: buildable } : undefined,
+      params: L.setbackLoss > 0 ? { setbackLoss: L.setbackLoss } : undefined,
       sources: [src("건축한계선·차량출입불허구간", items.join(" / "))],
     });
+  }
+  const guide = zoneGuideFor(lot.zoneName, opts.zone);
+  if (guide) {
+    const gsrc: SourceRef = { title: guide.source.title, article: "시행지침", url: guide.source.url, effectiveDate: guide.source.date, kind: "plan" };
+    const add = (id: string, extra?: string[]) => {
+      if (!extra?.length) return;
+      const r = rows.find((x) => x.id === id);
+      if (r) { r.content = `${r.content ?? ""}\n${extra.map((t) => `· ${t}`).join("\n")}`; r.sources = [...(r.sources ?? []), gsrc]; }
+      else if (id === "plan.lines") rows.push({ id, content: extra.map((t) => `· ${t}`).join("\n"), law: guide.source.title, note: "시행지침 원문", status: "verified", missing: undefined, sources: [gsrc] });
+    };
+    add("plan.bcrfar", guide.bcrfar); add("plan.height", guide.height); add("plan.lines", guide.lines);
+    rows.push({ id: "plan.guide", content: guide.guide.map((t) => `· ${t}`).join("\n"), law: guide.source.title, note: "획지 도형에 없는 시행지침 규제·권장 사항", status: "verified", missing: undefined, sources: [gsrc] });
   }
   if (opts.renewal) rows.push({
     id: "zone.renewal-promotion",

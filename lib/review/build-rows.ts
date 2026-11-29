@@ -37,6 +37,7 @@ export const ROW_ORDER: Array<{ id: string; group: string; sub?: string; section
   { id: "plan.relax", group: "공공임대 용적률 완화", section: "planning" },
   { id: "plan.height", group: "최고높이", section: "planning" },
   { id: "plan.lines", group: "건축한계선·차량출입", section: "planning" },
+  { id: "plan.guide", group: "지구단위계획", sub: "시행지침 기타 규제", section: "planning" },
   { id: "type.urban", group: "주택유형·사업승인", sub: "도시형생활주택 요건", section: "planning" },
   { id: "type.approval", group: "주택유형·사업승인", sub: "사업계획승인 대상", section: "planning" },
   { id: "bld.sunlight", group: "정북일조", section: "building" },
