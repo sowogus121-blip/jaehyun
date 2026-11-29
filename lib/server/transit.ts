@@ -123,3 +123,34 @@ export async function checkTransit(x: number, y: number, key: string, domain: st
   ].join(" · ");
   return { station: stationPick, university, verdict, basis, checkedAt: new Date().toISOString(), errors };
 }
+
+/** LH 매입제외 ④·⑤ 대조용: 대지 주변 위험·혐오·숙박시설 (VWorld 장소검색, 대지 경계 bbox 기준 직선거리) */
+export interface NearbyFacility { kind: string; name: string; distance: number; category: string }
+export async function checkNearbyFacilities(x: number, y: number, bbox: [number, number, number, number] | null, key: string, domain: string): Promise<NearbyFacility[]> {
+  const queries: Array<[string, number, RegExp]> = [
+    ["주유소", 80, /주유소|석유/], ["충전소", 80, /충전소|가스/], ["화장장", 600, /화장/], ["사격장", 600, /사격/],
+    ["모텔", 60, /숙박|모텔|여관|호텔/], ["호텔", 60, /숙박|모텔|여관|호텔/], ["유흥주점", 60, /유흥|주점|나이트|단란/],
+  ];
+  const distToSite = (px: number, py: number) => {
+    if (!bbox) return haversine(y, x, py, px);
+    const cx = Math.min(Math.max(px, bbox[0]), bbox[2]); const cy = Math.min(Math.max(py, bbox[1]), bbox[3]);
+    return haversine(cy, cx, py, px);
+  };
+  const out: NearbyFacility[] = [];
+  let failed = 0;
+  await Promise.all(queries.map(async ([q, radius, accept]) => {
+    const items = await searchPlace(q, x, y, radius + 100, key, domain).catch(() => { failed++; return [] as VItem[]; });
+    for (const i of items) {
+      const px = Number(i.point?.x), py = Number(i.point?.y);
+      const label = String(i.title ?? "") + " " + String(i.category ?? "");
+      if (!Number.isFinite(px) || !Number.isFinite(py) || !accept.test(label)) continue;
+      // 상호 일부만 일치하는 일반 업소(예: '○○주유소앞 정류장') 제외
+      if (/정류장|입구|사거리|교차로/.test(String(i.title ?? ""))) continue;
+      const d = Math.round(distToSite(px, py));
+      if (d <= radius) out.push({ kind: q, name: String(i.title ?? ""), distance: d, category: String(i.category ?? "") });
+    }
+  }));
+  if (failed === queries.length) throw new Error("VWorld 장소검색 실패");
+  const seen = new Set<string>();
+  return out.filter((f) => !seen.has(f.name) && Boolean(seen.add(f.name))).sort((a, b) => a.distance - b.distance);
+}

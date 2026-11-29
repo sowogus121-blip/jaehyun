@@ -12,6 +12,7 @@ import { findArticle, zoneRatio, type Article } from "./articles";
 import { assessParcelAssembly } from "../parcel-assembly";
 import { ORDINANCE_TOPICS, NATIONAL_ARTICLES, lhCriterionRow } from "./collect-topics";
 import { classifyDesignations, NEW_TOWN_HINT } from "./special-zones";
+import { assessLhExclusion, VERDICT_LABEL, type ExclusionVerdict } from "./lh-exclusions";
 import { AIR_BASES, airDefenseLimit, flightSafetyLimit, parseAirDefenseAmsl, parseFlightSafety, type HeightLimit } from "./height-limits";
 import { keySentencesFor } from "../report/format";
 import { extractParkingRules, extractLhMechRule, describeTiers, type ParkingRule } from "./parking-rules";
@@ -51,10 +52,12 @@ export const ROW_ORDER: Array<{ id: string; group: string; sub?: string; section
   { id: "park.apartment", group: "주차", sub: "공동주택", section: "parking" },
   { id: "park.urban", group: "주차", sub: "도시형생활주택", section: "parking" },
   { id: "park.officetel", group: "주차", sub: "오피스텔", section: "parking" },
+  { id: "park.nonres", group: "주차", sub: "주거복합 비주거", section: "parking" },
   { id: "park.lh03", group: "주차", sub: "LH 0.3대 특례", section: "parking" },
   { id: "lh.notice", group: "LH 공고", sub: "적용 공고", section: "lh" },
   { id: "lh.scale", group: "LH 공고", sub: "최소 호수·평면", section: "lh" },
   { id: "lh.community", group: "LH 공고", sub: "커뮤니티·관리", section: "lh" },
+  { id: "lh.exclusions", group: "LH 공고", sub: "매입제외 대조", section: "lh" },
 ];
 
 const fmt = (n: number) => n.toLocaleString("ko-KR", { maximumFractionDigits: 2 });
@@ -844,6 +847,64 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
         status: "verified", missing: undefined,
         params: ban ? { useApartment: "prohibited", useUrban: "prohibited" } : undefined,
         sources: [gosiSrc(r.gosi, `건축물 결정조서 — ${p.label}`, r.useText ?? "", ["공동주택"])] } as ReviewRow);
+    }
+  }
+
+  // ── 주거복합 비주거(근린생활시설) 부설주차: 조례 별표(시설면적 ㎡당 1대) → 없으면 주차장법 시행령 별표 1 ──
+  {
+    const mixedUse = Object.values(Object.fromEntries(rows)).some((r) => typeof r.params?.nonResidentialMinRatio === "number" && r.params.nonResidentialMinRatio > 0);
+    if (mixedUse) {
+      const ord = collectedOf("park.ordinance").filter((c) => !/설치제한/.test(c.article ?? ""));
+      let hit: { sqm: number; src: (typeof ord)[number]; quote: string } | null = null;
+      for (const c of ord) {
+        const t = c.text.replace(/\s+/g, " ");
+        const m = t.match(/제1종\s*근린생활시설[^㎡]{0,80}?시설면적\s*(\d{2,3})\s*㎡당\s*1대/);
+        if (m) { hit = { sqm: Number(m[1]), src: c, quote: m[0] }; break; }
+      }
+      put({
+        id: "park.nonres",
+        content: hit
+          ? `근린생활시설(주거복합 비주거 부분): 시설면적 ${hit.sqm}㎡당 1대 → 규모검토 주차·지하층에 합산`
+          : "근린생활시설(주거복합 비주거 부분): 시설면적 200㎡당 1대 (주차장법 시행령 별표 1) → 규모검토 주차·지하층에 합산",
+        law: hit ? `${hit.src.title} ${hit.src.article ?? ""}`.trim() : "주차장법 시행령 별표 1",
+        note: "비주거 용도를 업무시설로 바꾸면 기준이 달라짐(서울 일반업무 100㎡당 1대 등) · 상업지역 부설주차장 설치제한지역은 조례 별표 3 적용",
+        status: "verified",
+        params: { parkingNonResSqm: hit?.sqm ?? 200 },
+        sources: hit ? [{ title: hit.src.title, article: hit.src.article, url: hit.src.url, excerpt: hit.quote, highlights: [`${hit.sqm}㎡당 1대`], kind: "ordinance" as const }]
+          : [{ title: "주차장법 시행령", article: "별표 1 부설주차장의 설치대상 시설물 종류 및 설치기준", url: lawUrl("주차장법 시행령"), excerpt: "제1종 근린생활시설 … 제2종 근린생활시설 … 시설면적 200㎡당 1대", highlights: ["200㎡당 1대"], kind: "law" as const }],
+      });
+    }
+  }
+
+  // ── LH 매입제외 항목 전체 대조 (공고문 '매입 제외 대상' 원문 번호 그대로) ──
+  {
+    const exs = notice?.exclusions ?? [];
+    if (lh && exs.length) {
+      const allDes = review?.siteFacts?.designations ?? [];
+      const rp = rows.get("zone.renewal-promotion");
+      const assessed = exs.map((e) => assessLhExclusion(e, {
+        designations: allDes.filter((d) => d.conflict !== "접함").map((d) => d.name),
+        renewalRetained: !!rp && rp.status === "verified" && /존치관리구역/.test(rp.content),
+        urbanArea: (review?.landUse ?? []).some((l) => /도시지역|주거지역|상업지역|공업지역|녹지지역/.test(l.name)) || zoneNames.some((z) => /주거|상업|공업|녹지/.test(z)),
+        roadFronting: allDes.some((d) => /(광로|대로|중로|소로)\d?류/.test(d.name.replace(/\s+/g, ""))) || (review?.siteFacts?.roads ?? []).length > 0,
+        nearby: review?.nearbyFacilities ?? undefined,
+      }));
+      const order: ExclusionVerdict[] = ["excluded", "conditional", "check", "design", "applicant", "clear"];
+      const groups = order.map((v) => ({ v, items: assessed.filter((a) => a.verdict === v) })).filter((g) => g.items.length);
+      const lines = groups.flatMap((g) => g.v === "clear"
+        ? [`${VERDICT_LABEL.clear}: ${g.items.map((a) => a.no).join("")}`]
+        : g.v === "applicant"
+        ? [`${VERDICT_LABEL.applicant}: ${g.items.map((a) => `${a.no} ${a.reason}`).join(" / ")}`]
+        : g.items.map((a) => `${g.v === "excluded" ? "**" : ""}${a.no} ${VERDICT_LABEL[g.v]}${g.v === "excluded" ? "**" : ""} — ${a.reason}`));
+      const bad = assessed.filter((a) => a.verdict === "excluded");
+      put({
+        id: "lh.exclusions",
+        content: (bad.length ? `매입제외 해당 ${bad.length}건 → 그대로는 LH 매입 불가\n` : "") + lines.join("\n"),
+        law: `${notice!.title} '매입 제외 대상' ①~${exs[exs.length - 1].no} (${exs.length}개 항목)`,
+        note: "공고문 항목 전체를 자동 대조 · '설계로 충족'은 규모검토·설계 조건, '신청인 서류'는 매도신청 시 소명 사항",
+        status: notice?.isCurrent ? "verified" : "candidate",
+        sources: noticeSource ? [{ ...noticeSource, excerpt: exs.map((e) => `${e.no} ${e.text}`).join(" ").slice(0, 1500) }] : [],
+      });
     }
   }
 

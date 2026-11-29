@@ -18,6 +18,8 @@ export type DocumentAnalysis = {
   preview: string;
   candidates: DocumentCandidate[];
   warnings: string[];
+  /** keepText 옵션일 때만: 정규화된 본문 전체 */
+  text?: string;
 };
 
 const MAX_TEXT = 1_000_000;
@@ -177,7 +179,7 @@ export async function extractDocumentText(data: Uint8Array, extension: "pdf" | "
   return { text: (await parseZipXml(data, "hwpx")).replace(/\r/g, "").replace(/[ \t]+/g, " ").trim().slice(0, limit), pageCount: null };
 }
 
-export async function parseUploadedDocument(file: File): Promise<DocumentAnalysis> {
+export async function parseUploadedDocument(file: File, opts: { keepText?: boolean } = {}): Promise<DocumentAnalysis> {
   if (file.size > 20 * 1024 * 1024) throw new Error("문서 크기는 20MB를 초과할 수 없습니다.");
   const extension = file.name.split(".").pop()?.toLowerCase();
   const data = new Uint8Array(await file.arrayBuffer());
@@ -223,5 +225,6 @@ export async function parseUploadedDocument(file: File): Promise<DocumentAnalysi
     candidates: [...extractParkingPassages(normalized), ...extractRuleCandidates(normalized)].slice(0, 125)
       .map((c) => ({ ...c, page: pages.length ? pageOfQuote(pages, c.quote) : undefined })),
     warnings,
+    ...(opts.keepText ? { text: normalized } : {}),
   };
 }

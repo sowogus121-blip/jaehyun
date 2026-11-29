@@ -74,6 +74,7 @@ export interface RuleParams {
   landscapeRatio?: number;      // % of site
   parkingApartment?: number;    // 대/세대
   parkingUrban?: number;        // 대/세대
+  parkingNonResSqm?: number;    // 비주거(근린생활시설) 시설면적 ㎡당 1대
   parkingOfficetel?: number;    // 대/호
   /** 조례 별표의 세대(호)당 최소대수 구간 (전용면적 이하 → 대수) */
   parkingApartmentTiers?: ParkingTier[];

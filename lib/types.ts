@@ -369,6 +369,8 @@ export interface SiteReviewResult {
   ground?: { elevation: number; source: string; url: string } | null;
   /** 토지이음 토지이용계획 '다른 법령에 따른 지역·지구' 원문 (위탁고도 등 상세 포함) */
   eumDesignationText?: string | null;
+  /** 대지 주변 위험·혐오·숙박시설 (LH 매입제외 대조, null = 조회 실패) */
+  nearbyFacilities?: import("./server/transit").NearbyFacility[] | null;
   errors: string[];
   unresolved: string[];
 }

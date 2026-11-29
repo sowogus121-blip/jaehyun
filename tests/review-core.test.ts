@@ -410,6 +410,17 @@ describe("상위계획 미반영이면 규모검토 보류", () => {
     expect(resolveParams(rows).maxHeight?.value).toBe(120);
   });
 
+  it("주거복합 비주거 부설주차: 서울 조례 134㎡당 1대를 주차·지하층에 합산", () => {
+    const addr = "서울특별시 강동구 천호동 416-3";
+    const r = review({ address: addr, zone: "일반상업지역", area: 913, ordinances: ["서울특별시 도시계획 조례"] });
+    r.collected = [...(r.collected ?? []), { rowId: "park.ordinance", title: "서울특별시 주차장 설치 및 관리 조례", article: "별표 2 · 부설주차장의 설치대상 시설물 종류 및 설치기준", url: "https://law.go.kr", text: "2-1.업무시설 일반업무시설 : 시설면적 100㎡당 1대 3.제1종근린생활시설 (제3호 바목 및 사목을 제외한다), 제2종 근린생활시설, 숙박시설 시설면적 134㎡당 1대" }] as unknown as SiteReviewResult["collected"];
+    const rows = buildRows(site(addr), r);
+    expect(row(rows, "park.nonres").params?.parkingNonResSqm).toBe(134);
+    const params = { ...resolveParams(rows), parkingApartment: { value: 1, label: "", rowId: "x", status: "verified" } } as ReturnType<typeof resolveParams>;
+    const res = runScenario({ params, scenario: defaultScenario("apartment", "a"), assumptions: DEFAULT_ASSUMPTIONS, site: site(addr) });
+    expect(res.parking.nonResidential).toBeGreaterThan(0);
+  });
+
   it("계획 높이가 없으면 군사 고도제한이 최고높이가 된다", () => {
     const addr = "서울특별시 강동구 성내동 9999";
     const r = review({ address: addr, zone: "일반상업지역", area: 900, ordinances: ["서울특별시 도시계획 조례"] });
