@@ -43,6 +43,42 @@ export function useVerdictsFromNonuse(text: string | null): { apartment: UseVerd
   return { apartment, urban, officetel, notes: [...new Set(notes)] };
 }
 
+const decode = (t: string) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&rarr;/g, "→").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ");
+/** 결정조서 용도 문구 한 줄 → 짧은 용도명 (예: "건축법시행령별표1제3,4호의근린생활시설중사무소" → "사무소") */
+export function useLabel(line: string): string {
+  let t = decode(line).replace(/^[\s○●▪■□\-·•※]+/, "").trim();
+  t = t.replace(/[「」]/g, "").replace(/건축법\s*시행령|주택법\s*시행령/g, "").replace(/별표\s*1/g, "")
+    .replace(/제\s*\d+\s*조(\s*제\s*\d+\s*항)?(\s*제\s*\d+\s*호)?/g, "")
+    .replace(/제\s*\d+(\s*,\s*\d+)*\s*호\s*(의|,)?/g, "").replace(/^\s*[,·]\s*/, "").trim();
+  t = t.replace(/\s*\d\)\s*$/, "").replace(/^\((.*)\)$/, "$1").trim();
+  if (/도시형\s*생활주택\s*중\s*소형주택/.test(t)) return "도시형생활주택(소형주택)";
+  t = t.replace(/(시설|주택|업무시설|판매시설)\s*중\s*/g, "$1 중 ").replace(/\s*,\s*/g, ", ").replace(/\s+/g, " ").trim();
+  const m = t.match(/ 중 (.+)$/);
+  const out = m && !/^\(/.test(m[1]) ? m[1] : t;
+  return out.replace(/^\((.*)\)$/, "$1").slice(0, 60);
+}
+/** 용도 원문 → { 층 구분: [용도] } (머리말 <전층>/<1층> 반영, ※ 비고·일반 문구 제외) */
+export function groupUses(text: string | null): Array<{ scope: string; items: string[] }> {
+  const groups: Array<{ scope: string; items: string[] }> = [];
+  let cur = { scope: "", items: [] as string[] };
+  for (const raw of decode(text ?? "").split(/\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const head = line.match(/^<([^>]{1,20})>\s*(.*)$/);
+    if (head) { if (cur.items.length) groups.push(cur); cur = { scope: head[1].replace(/\s+/g, ""), items: [] }; if (!head[2]) continue; }
+    if (/^※/.test(line) || /해당 용도지역에서 건축할 수 없는/.test(line) || /^-?\s*주차대수 기준/.test(line)) continue;
+    const l = useLabel(head ? head[2] : line);
+    // 괄호 밖 쉼표로 개별 용도 분리 ("정신병원, 격리병원" → 2개)
+    const parts: string[] = []; let depth = 0, buf = "";
+    for (const ch of l) { if (ch === "(") depth++; if (ch === ")") depth--; if (ch === "," && depth === 0) { parts.push(buf.trim()); buf = ""; } else buf += ch; }
+    parts.push(buf.trim());
+    for (const x of parts) if (x && !cur.items.includes(x)) cur.items.push(x);
+  }
+  if (cur.items.length) groups.push(cur);
+  return groups;
+}
+const usesLine = (text: string | null, max = 8) => groupUses(text).map((g) => `${g.scope ? `${g.scope} — ` : ""}${g.items.slice(0, max).join(", ")}${g.items.length > max ? ` 외 ${g.items.length - max}` : ""}`).join(" / ");
+
 export function seoulPlanRows(lot: SeoulPlanLot, opts: { renewal: boolean; zone?: string }): RowPatch[] {
   const src = (article: string, excerpt?: string, highlights?: string[]): SourceRef => ({
     title: `서울도시공간포털 지구단위계획 결정조서 — ${lot.zoneName ?? "지구단위계획구역"}`, article,
@@ -91,11 +127,11 @@ export function seoulPlanRows(lot: SeoulPlanLot, opts: { renewal: boolean; zone?
   if (lot.nonuseText || lot.encuseText || lot.permissionText) rows.push({
     id: "plan.use",
     content: [
-      lot.nonuseText ? `불허용도 ${lot.nonuseCode ?? ""}: ${v.notes.length ? v.notes.join(" · ") : "공동주택·도생·오피스텔 불허 문구 없음"}` : "",
-      useGosi ? `서울시고시 ${useGosi.gosi.no}(${useGosi.gosi.date})로 불허용도의 공동주택 삭제 — 획지 도형(${upisDate ?? "-"})은 고시 전 자료라 고시 기준 적용` : "",
-      `· 공동주택: ${label(v.apartment)} · 도시형생활주택: ${label(v.urban)} · **오피스텔: ${label(v.officetel)}**`,
-      lot.encuseText ? `권장용도 ${lot.encuseCode ?? ""}: ${short(lot.encuseText)}` : "",
-      lot.permissionText ? `허용용도: ${short(lot.permissionText)}` : "",
+      `**공동주택: ${label(v.apartment)} · 도시형생활주택: ${label(v.urban)} · 오피스텔: ${label(v.officetel)}**`,
+      lot.nonuseText ? `· 지구단위계획 불허용도: ${v.notes.length ? v.notes.join(", ") : "공동주택·도생·오피스텔은 불허 대상 아님"} (그 밖의 불허: ${usesLine(lot.nonuseText, 6)})` : "",
+      useGosi ? `· 서울시고시 ${useGosi.gosi.no}(${useGosi.gosi.date})로 불허용도의 공동주택 삭제 — 획지 도형(${upisDate ?? "-"})은 고시 전 자료라 고시 기준 적용` : "",
+      lot.encuseText ? `· 권장용도(인센티브 대상): ${usesLine(lot.encuseText)}` : "",
+      lot.permissionText ? `· 허용용도: ${usesLine(lot.permissionText)}` : "",
     ].filter(Boolean).join("\n"),
     law: `${zone} 결정조서 (불허·권장·허용용도)`, note: "지구단위계획 불허용도가 조례 허용용도에 우선",
     status: "verified", missing: undefined,

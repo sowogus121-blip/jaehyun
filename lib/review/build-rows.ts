@@ -828,10 +828,16 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
           const a = cur.params[k], b = patch.params?.[k];
           if (a && b && rank[a] > rank[b]) { (params as Record<string, unknown>)[k] = a; stricter.push(k === "useApartment" ? "공동주택" : k === "useUrban" ? "도시형생활주택" : "오피스텔"); }
         }
-        const fix = (t: string) => t.replace(/공동주택: (가능|조건부|불가)/, `공동주택: ${({ allowed: "가능", conditional: "조건부", prohibited: "불가" } as const)[params.useApartment as "allowed"] ?? "$1"}`)
-          .replace(/도시형생활주택: (가능|조건부|불가)/, `도시형생활주택: ${({ allowed: "가능", conditional: "조건부", prohibited: "불가" } as const)[params.useUrban as "allowed"] ?? "$1"}`);
+        const L = { allowed: "가능", conditional: "조건부", prohibited: "불가" } as const;
+        const cond = (k: "useApartment" | "useUrban") => params[k] === "conditional" ? " (주거복합만)" : "";
+        const head = `**공동주택: ${L[(params.useApartment ?? "allowed") as "allowed"]}${cond("useApartment")} · 도시형생활주택: ${L[(params.useUrban ?? "allowed") as "allowed"]}${cond("useUrban")} · 오피스텔: ${L[(params.useOfficetel ?? "allowed") as "allowed"]}**`;
+        const cp = cur.params as Record<string, unknown>;
+        const mixLine = stricter.length && (params.useApartment === "conditional" || params.useUrban === "conditional")
+          ? `· 주거복합 조건 (조례 — ${zoneName || "용도지역"} 건축제한): 주거 외 용도 연면적 ${cp.nonResidentialMinRatio ?? 10}% 이상 (오피스텔은 주거 외 용도로 안 침) · 주거 부분 용적률 ${cp.residentialFarCap ?? 400}% 이하${cp.residentialFarCapRelaxed ? `, 임대주택 추가 시 ${cp.residentialFarCapRelaxed}%` : ""}`
+          : stricter.length ? `· 조례(용도지역 건축제한) 추가 제한: ${stricter.join("·")}` : "";
+        const rest = (patch.content ?? "").split("\n").slice(1);
         merged = { ...patch, params,
-          content: stricter.length ? `${fix(patch.content ?? "")}\n조례(용도지역 건축제한) 추가 적용 — ${stricter.join("·")}: ${cur.content.split("\n").filter((l) => /공동주택|주거복합|도시형/.test(l)).slice(0, 2).join(" / ")}` : patch.content,
+          content: stricter.length ? [head, mixLine, ...rest].filter(Boolean).join("\n") : patch.content,
           law: stricter.length ? `${patch.law} + ${cur.law}` : patch.law,
           sources: [...(patch.sources ?? []), ...(stricter.length ? cur.sources : [])] };
       }
