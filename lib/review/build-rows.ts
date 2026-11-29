@@ -798,8 +798,42 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
   });
 
   // ── 검증 근거 라이브러리 (우선 적용) ──
+  const libRows = new Set<string>();
   for (const entry of matchLibrary(ctx)) {
-    for (const patch of entry.rows(ctx)) applyPatch(rows, patch, entry.title);
+    for (const patch of entry.rows(ctx)) { applyPatch(rows, patch, entry.title); libRows.add(patch.id); }
+  }
+  // ── 개정 추적: 라이브러리 검증 당시 조례 시행일보다 현재 조례 시행일이 늦으면 재대조 표시 ──
+  {
+    const ymd = (v?: string | null) => (v ?? "").replace(/\D/g, "").slice(0, 8);
+    const current = new Map<string, string>();
+    for (const o of [...(review?.ordinances ?? []), ...(review?.laws ?? [])] as Array<{ name: string; enforcementDate: string | null }>) {
+      if (o.enforcementDate) current.set(compact(o.name), ymd(o.enforcementDate));
+    }
+    for (const id of libRows) {
+      const row = rows.get(id);
+      if (!row) continue;
+      const stale = row.sources.filter((src) => (src.kind === "ordinance" || src.kind === "law") && src.effectiveDate)
+        .map((src) => ({ src, now: current.get(compact(src.title)) }))
+        .filter((x) => x.now && x.now.length === 8 && x.now > ymd(x.src.effectiveDate));
+      if (!stale.length) continue;
+      const fmtD = (d: string) => `${d.slice(0, 4)}.${d.slice(4, 6)}.${d.slice(6, 8)}`;
+      rows.set(id, { ...row, status: row.status === "verified" ? "candidate" : row.status,
+        note: [`개정됨: ${stale.map((x) => `${x.src.title} 시행 ${fmtD(x.now!)} (검증 기준 ${fmtD(ymd(x.src.effectiveDate))})`).join(", ")} → 개정 조문으로 값 재대조 필요`, row.note].filter(Boolean).join(" · ") });
+    }
+  }
+  // ── 개정 추적(계획): 라이브러리 계획 근거 고시보다 최신인 고시에 이 지번이 실려 있으면 재대조 표시 ──
+  {
+    const newer = (review?.planDecision?.checked ?? []).filter((c) => c.parcel && c.rule !== "unchanged" && c.date);
+    for (const id of libRows) {
+      const row = rows.get(id);
+      if (!row || row.status !== "verified") continue;
+      const planDates = row.sources.filter((x) => x.kind === "plan" && x.effectiveDate).map((x) => Date.parse(x.effectiveDate!));
+      if (!planDates.length) continue;
+      const latest = Math.max(...planDates);
+      const hit = newer.filter((c) => Date.parse(c.date!) > latest && !row.sources.some((x) => compact(x.title).includes(compact(c.gosiNo).replace(/^.*?(제\d)/, "$1"))));
+      if (!hit.length) continue;
+      rows.set(id, { ...row, status: "candidate", note: [`최신 고시 확인: ${hit.map((c) => `${c.gosiNo}(${c.date})`).join(", ")}에 이 지번이 실림 → 결정내용 재대조`, row.note].filter(Boolean).join(" · ") });
+    }
   }
 
   // ── 최신 결정고시 자동 적용 (토지이음 고시를 최신순으로 확인한 결과) ──

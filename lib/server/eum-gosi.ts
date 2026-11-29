@@ -74,6 +74,14 @@ export function gosiUrl(seq: string) {
 }
 
 async function downloadAttachment(seq: string, path: string, cookie = ""): Promise<Uint8Array> {
+  if (path.startsWith("/web/ac/DownloadBig.jsp")) {
+    const big = await timed(`${BASE}${path}`, { headers: { Referer: gosiUrl(seq), ...(cookie ? { Cookie: cookie } : {}) } }, 30_000);
+    const len = Number(big.headers.get("content-length") || 0);
+    if (len > MAX_FILE) throw new Error("첨부 용량 제한 초과");
+    const bytes = new Uint8Array(await big.arrayBuffer());
+    if (bytes.length > MAX_FILE) throw new Error("첨부 용량 제한 초과");
+    return bytes;
+  }
   // 토지이음 다운로드는 파일 경로를 EUC-KR로 보내야 한다(UTF-8이면 HTTP 500).
   const body = `file=${eucKrEncode(path).replace(/%2F/g, "/")}&gosi=Y&seq=${seq}&mobile_yn=`;
   const response = await timed(`${BASE}/web/FileDownload.do`, {

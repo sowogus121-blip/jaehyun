@@ -1,0 +1,23 @@
+name: Golden sites check
+
+# 원문으로 확정한 대상지 값이 운영 사이트에서 그대로 나오는지 매주 점검 (실패 시 GitHub 알림 메일)
+on:
+  schedule:
+    - cron: "17 23 * * 0"   # 매주 월요일 08:17 KST
+  workflow_dispatch:
+
+jobs:
+  golden:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx vitest run --config regression/vitest.config.ts regression/golden.test.ts
+        env:
+          REGRESSION_BASE: https://lh-plan-lab.vercel.app
+          GOLDEN: "1"

@@ -71,6 +71,13 @@ export function parseGosiDetail(html: string, seq: string): GosiDetail {
     const name = path.split("/").pop() ?? path;
     return { name, path, ext: (name.split(".").pop() ?? "").toLowerCase() };
   });
+  // 대용량 첨부는 FileDownload.do 대신 DownloadBig.jsp 링크(GET)로 걸린다 — path에 링크 그대로 보관
+  for (const m of html.matchAll(/href="(\/web\/ac\/DownloadBig\.jsp\?[^"]+)"[^>]*>([\s\S]*?)<\/a>/g)) {
+    const href = m[1].replace(/&amp;/g, "&");
+    const label = decodeText(m[2]).replace(/\s*\([\d,.]+\s*[KMG]?Byte\)\s*$/i, "").trim();
+    const name = label || "첨부";
+    if (!attachments.some((a) => a.path === href)) attachments.push({ name, path: href, ext: (name.split(".").pop() ?? "").toLowerCase() });
+  }
   const editView = html.indexOf('class="edit_view"');
   let body = "";
   if (editView >= 0) {
