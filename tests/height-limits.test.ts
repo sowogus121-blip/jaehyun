@@ -32,3 +32,32 @@ describe("군사 고도제한 환산", () => {
     expect(flightSafetyLimit({ zone: 4, kind: "전술" }, CHEONHO, 25).aboveGround).toBeNull();
   });
 });
+
+import { seoulStreetHeight, streetAlpha, nearestAirBase } from "../lib/review/height-limits";
+
+describe("서울 가로구역별 높이 (고시 2024-300 산정구역)", () => {
+  it("높이계수 α: 4m 2.0 · 8m 1.6 · 12m 1.2→12m 초과 1.5", () => {
+    expect(streetAlpha(4)).toBe(2);
+    expect(streetAlpha(8)).toBeCloseTo(1.6);
+    expect(streetAlpha(15)).toBe(1.5);
+  });
+  it("H=(W+L/2)×α — 8m 도로, 깊이 약 30m → 약 36.8m", () => {
+    const d = 30 / 111_320;
+    const lat = 37.5;
+    const bbox: [number, number, number, number] = [127, lat, 127 + d / Math.cos((lat * Math.PI) / 180), lat + d];
+    const h = seoulStreetHeight({ zone: "일반상업지역", roads: [{ name: "소로2류(폭 8m~10m)", minWidth: 8 }], bbox })!;
+    expect(h.aboveGround).toBeCloseTo(36.8, 0);
+  });
+  it("47개 지정구역 가로에 접하면 블록 높이표 대조로 안내", () => {
+    expect(seoulStreetHeight({ zone: "일반상업지역", roads: [{ name: "천호대로", minWidth: 50 }], bbox: null })!.label).toContain("지정구역");
+    expect(seoulStreetHeight({ zone: "일반상업지역", roads: [{ name: "천호대로155길", minWidth: 6 }], bbox: null })!.label).not.toContain("지정구역");
+  });
+  it("주거지역은 대상 아님", () => {
+    expect(seoulStreetHeight({ zone: "제3종일반주거지역", roads: [], bbox: null })).toBeNull();
+  });
+  it("가까운 군 비행장: 청주·광주·대구·원주 AIP 표고", () => {
+    expect(nearestAirBase({ lat: 36.65, lon: 127.45 })!.id).toBe("RKTU");
+    expect(nearestAirBase({ lat: 35.88, lon: 128.62 })!.id).toBe("RKTN");
+    expect(nearestAirBase({ lat: 33.5, lon: 126.5 })).toBeNull();
+  });
+});
