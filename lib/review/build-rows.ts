@@ -1076,7 +1076,7 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
 
   // 지구단위계획 구역인데 획지 기준이 확정되지 않았다면 건폐율·용적률·용도·높이를 후보로 묶는다.
   // 결정조서 지번 대조로 획지가 자동 확정된 경우(라이브러리 등록 구역)는 예외
-  if (districtPlanOf(review) && !site.blockNo && !autoBlockOf(ctx.address) && !(review?.planDecision?.parcel && review.planDecision.rule)) {
+  if (districtPlanOf(review) && !site.blockNo && !autoBlockOf(ctx.address) && !(review?.planDecision?.parcel && review.planDecision.rule) && !review?.seoulDistrictPlan) {
     for (const id of ["plan.bcrfar", "plan.use", "plan.height"]) {
       const row = rows.get(id);
       if (row && (row.status === "verified" || row.status === "user")) {
