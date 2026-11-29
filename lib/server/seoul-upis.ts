@@ -137,7 +137,10 @@ export async function querySeoulLotLines(pnu: string): Promise<SeoulLotLines | n
   const ring = parcel.features?.[0]?.geometry?.rings?.[0];
   if (!ring) return null;
   const geometry = JSON.stringify({ rings: [ring], spatialReference: { wkid: 5186 } });
-  const near = (layer: number) => queryJson(`${WFS}/${layer}/query`, new URLSearchParams({ geometry, geometryType: "esriGeometryPolygon", inSR: "5186", outSR: "5186", spatialRel: "esriSpatialRelIntersects", distance: "2", units: "esriSRUnit_Meter", outFields: "*", returnGeometry: "true", f: "json" }))
+  // 포털 프록시는 서버발 POST 본문을 넘기지 않음 → GET (좌표는 소수 2자리로 줄여 URL 길이 제한)
+  const g = JSON.stringify({ rings: [ring.map((p) => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100])], spatialReference: { wkid: 5186 } });
+  void geometry;
+  const near = (layer: number) => queryJson(`${WFS}/${layer}/query?${new URLSearchParams({ geometry: g, geometryType: "esriGeometryPolygon", inSR: "5186", outSR: "5186", spatialRel: "esriSpatialRelIntersects", distance: "2", units: "esriSRUnit_Meter", outFields: "*", returnGeometry: "true", f: "json" })}`)
     .then((j) => j.features ?? []).catch(() => []);
   const lines: SeoulLotLine[] = [];
   for (const [name, kind] of LINE_LAYERS) {
