@@ -12,6 +12,7 @@ import { findArticle, zoneRatio, type Article } from "./articles";
 import { assessParcelAssembly } from "../parcel-assembly";
 import { ORDINANCE_TOPICS, NATIONAL_ARTICLES, lhCriterionRow } from "./collect-topics";
 import { classifyDesignations, NEW_TOWN_HINT } from "./special-zones";
+import { seoulPlanRows } from "./seoul-plan-rows";
 import { assessLhExclusion, VERDICT_LABEL, type ExclusionVerdict } from "./lh-exclusions";
 import { nearestAirBase, seoulStreetHeight, airDefenseLimit, flightSafetyLimit, parseAirDefenseAmsl, parseFlightSafety, type HeightLimit } from "./height-limits";
 import { keySentencesFor } from "../report/format";
@@ -802,6 +803,18 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
   for (const entry of matchLibrary(ctx)) {
     for (const patch of entry.rows(ctx)) { applyPatch(rows, patch, entry.title); libRows.add(patch.id); }
   }
+  // ── 서울 지구단위계획: 서울도시공간포털 획지 결정내용 (모든 서울 지구단위계획구역 필지 자동 적용) ──
+  if (review?.seoulDistrictPlan) {
+    const renewal = (review.siteFacts?.designations ?? []).some((d) => /재정비촉진/.test(d.name) && d.conflict !== "접함");
+    for (const patch of seoulPlanRows(review.seoulDistrictPlan, { renewal })) {
+      const cur = rows.get(patch.id);
+      // 원문 대조로 등록한 라이브러리 계획값이 포털 자료보다 최신이면 라이브러리 유지
+      const libDate = Math.max(0, ...(cur?.sources ?? []).filter((x) => x.kind === "plan" && libRows.has(patch.id)).map((x) => Date.parse(x.effectiveDate ?? "") || 0));
+      const upisDate = Date.parse(review.seoulDistrictPlan.decisionDate ?? review.seoulDistrictPlan.dataDate ?? "") || 0;
+      if (cur && cur.status === "verified" && libDate > upisDate) continue;
+      applyPatch(rows, { ...patch, params: patch.params ? { ...(cur?.params ?? {}), ...patch.params } : cur?.params }, "서울도시공간포털");
+    }
+  }
   // ── 개정 추적: 라이브러리 검증 당시 조례 시행일보다 현재 조례 시행일이 늦으면 재대조 표시 ──
   {
     const ymd = (v?: string | null) => (v ?? "").replace(/\D/g, "").slice(0, 8);
@@ -1063,7 +1076,7 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
 
   // 지구단위계획 구역인데 획지 기준이 확정되지 않았다면 건폐율·용적률·용도·높이를 후보로 묶는다.
   // 결정조서 지번 대조로 획지가 자동 확정된 경우(라이브러리 등록 구역)는 예외
-  if (districtPlanOf(review) && !site.blockNo && !autoBlockOf(ctx.address) && !(review?.planDecision?.parcel && review.planDecision.rule)) {
+  if (districtPlanOf(review) && !site.blockNo && !autoBlockOf(ctx.address) && !(review?.planDecision?.parcel && review.planDecision.rule) && !review?.seoulDistrictPlan) {
     for (const id of ["plan.bcrfar", "plan.use", "plan.height"]) {
       const row = rows.get(id);
       if (row && (row.status === "verified" || row.status === "user")) {

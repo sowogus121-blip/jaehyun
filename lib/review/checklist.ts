@@ -103,8 +103,9 @@ export function buildChecklist(p: Project): CheckGroup[] {
         })(),
         (() => {
           const auto = p.site.blockNo ? "" : autoBlockOf(r?.location?.parcelAddress || r?.location?.address || p.site.address);
-          return { id: "dp-block", label: "획지번호", state: p.site.blockNo || auto ? "ok" as const : "missing" as const,
-            detail: p.site.blockNo ? `획지 ${p.site.blockNo} (검토자 입력)` : auto ? `${auto} · 결정조서 지번 대조로 자동 확인` : "결정도에서 확인 후 대상지 조건에 입력", rowId: "plan.district" };
+          const sp = r?.seoulDistrictPlan;
+          return { id: "dp-block", label: "획지번호", state: p.site.blockNo || auto || sp ? "ok" as const : "missing" as const,
+            detail: p.site.blockNo ? `획지 ${p.site.blockNo} (검토자 입력)` : auto ? `${auto} · 결정조서 지번 대조로 자동 확인` : sp ? `${sp.zoneName ?? "지구단위계획"} 획지 결정내용 자동 확인 (서울도시공간포털)` : "결정도에서 확인 후 대상지 조건에 입력", rowId: "plan.district" };
         })(),
       ] : []),
       { id: "height", label: "최고높이·층수 제한", rowId: "plan.height",

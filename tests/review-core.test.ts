@@ -445,3 +445,19 @@ describe("조례 개정 추적", () => {
     expect(row(buildRows(site(addr), r), "plan.use").status).toBe("verified");
   });
 });
+
+describe("서울 지구단위계획 자동 (서울도시공간포털)", () => {
+  it("라이브러리에 없는 필지도 포털 획지 결정내용으로 용적률·높이·용도를 확정하고 보류를 푼다", async () => {
+    const { CHEONHO_LOT } = await import("./fixtures/seoul-lot");
+    const addr = "서울특별시 강동구 성내동 9999";
+    const r = review({ address: addr, zone: "일반상업지역", area: 900, districtPlan: true, ordinances: ["서울특별시 도시계획 조례"] });
+    r.siteFacts = { designations: [{ name: "재정비촉진지구", conflict: "포함", code: null }, { name: "지구단위계획구역", conflict: "포함", code: null }], roads: [], buildings: [], permits: [], land: null } as unknown as SiteReviewResult["siteFacts"];
+    r.seoulDistrictPlan = CHEONHO_LOT;
+    const rows = buildRows(site(addr), r);
+    const p = resolveParams(rows);
+    expect(p.far?.value).toBe(800);
+    expect(p.maxHeight?.value).toBe(120);
+    expect(p.residentialFarCap?.value).toBe(400);
+    expect(row(rows, "plan.override").content).not.toContain("미반영");
+  });
+});

@@ -5,6 +5,7 @@ import { collectOfficialDocuments } from "../../../lib/server/official-document-
 import { collectEumPlanDocuments } from "../../../lib/server/eum-gosi";
 import { checkNearbyFacilities, checkPlannedStations, checkTransit } from "../../../lib/server/transit";
 import { fetchEumDesignationText } from "../../../lib/review/eum-shared";
+import { querySeoulDistrictPlan } from "../../../lib/server/seoul-upis";
 import { NEW_TOWN_HINT } from "../../../lib/review/special-zones";
 import { findLatestLhPurchaseNotice } from "../../../lib/server/lh-notice";
 import { normalizeAssemblyAddresses, MAX_EXTRA_PARCELS } from "../../../lib/parcel-assembly";
@@ -315,6 +316,10 @@ export async function POST(request: NextRequest) {
           ? { elevation: j.elevation[0], source: "Copernicus DEM GLO-90 (Open-Meteo Elevation API) — 추정 지반고 ±수 m", url: "https://open-meteo.com/en/docs/elevation-api" }
           : null)
         .catch(() => null)
+    : Promise.resolve(null);
+  // 서울 지구단위계획: 서울도시공간포털 획지 결정내용(용도·밀도·높이) — 서울 대상지는 항상 조회(구역 밖이면 null)
+  const seoulPlanPromise = location?.x && location?.y && /^서울/.test((location.parcelAddress ?? address).trim())
+    ? querySeoulDistrictPlan(Number(location.x), Number(location.y)).catch((e) => { errors.push("서울도시공간포털 지구단위계획 조회 실패: " + (e instanceof Error ? e.message : "")); return null; })
     : Promise.resolve(null);
   // LH 매입제외 ④·⑤: 주유소·충전소·화장장·사격장·숙박·위락시설 근접 여부
   const nearbyPromise = vworldKey && location?.x && location?.y
@@ -693,6 +698,7 @@ export async function POST(request: NextRequest) {
   const ground = await groundPromise;
   const eumDesignationText = await eumTextPromise;
   const nearbyFacilities = await nearbyPromise;
+  const seoulDistrictPlan = await seoulPlanPromise;
   if (!dataKey) missing.push("DATA_GO_KR_API_KEY");
   if (lhNoticeResult.error) errors.push("LH 지역별 공식 공고 조사: " + lhNoticeResult.error);
   if (webSearch.status === "not-configured") missing.push("BRAVE_SEARCH_API_KEY");
@@ -722,6 +728,7 @@ export async function POST(request: NextRequest) {
     ground,
     eumDesignationText,
     nearbyFacilities,
+    seoulDistrictPlan,
     // C1 use restriction is sourced to the 2026 LH guideline and user-
     // confirmed C1 map placement. It does NOT assert an official C1-2 sublot.
     ruleFindings: [],
