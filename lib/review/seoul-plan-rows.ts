@@ -10,20 +10,35 @@ const pct = (v: string | null) => { const m = (v ?? "").replace(/,/g, "").match(
 const meters = (v: string | null) => { const m = (v ?? "").replace(/,/g, "").match(/(\d+(?:\.\d+)?)\s*m(?!²|2)/i); return m ? Number(m[1]) : null; };
 const floors = (v: string | null) => { const m = (v ?? "").match(/(\d+)\s*층/); return m ? Number(m[1]) : null; };
 
-/** 불허용도 원문 → 공동주택·도생·오피스텔 판정 */
+/** 불허용도 원문 → 공동주택·도생·오피스텔 판정 (층 구분 머리말 <전층>/<1층> 등 반영) */
 export function useVerdictsFromNonuse(text: string | null): { apartment: UseVerdict; urban: UseVerdict; officetel: UseVerdict; notes: string[] } {
-  const t = (text ?? "").replace(/\s+/g, " ");
+  const raw = (text ?? "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
   const notes: string[] = [];
   let apartment: UseVerdict = "allowed", urban: UseVerdict = "allowed", officetel: UseVerdict = "allowed";
-  if (/공동주택\s*\(\s*주거용도\s*이외의\s*용도와\s*복합하는\s*경우\s*제외\s*\)/.test(t)) { apartment = "conditional"; notes.push("공동주택 단독 불허 · 주거복합만 가능"); }
-  else if (/공동주택\s*중\s*아파트/.test(t)) { apartment = "conditional"; notes.push("공동주택 중 아파트 불허 (연립·다세대만)"); }
-  else if (/별표\s*1\s*제2호의?\s*공동주택/.test(t)) { apartment = "prohibited"; notes.push("공동주택 불허"); }
-  if (/도시형\s*생활주택\s*중\s*소형주택/.test(t)) { urban = "conditional"; notes.push("도시형생활주택 중 소형주택 불허(단서 조건 충족 시 허용)"); }
-  else if (/도시형\s*생활주택/.test(t)) { urban = "prohibited"; notes.push("도시형생활주택 불허"); }
-  if (apartment === "prohibited" && urban === "allowed") urban = "conditional";
-  if (/오피스텔/.test(t) && !/오피스텔\s*제외/.test(t)) { officetel = "prohibited"; notes.push("오피스텔 불허"); }
-  else if (/별표\s*1\s*제14호의?\s*업무시설(?!\s*중)/.test(t)) { officetel = "prohibited"; notes.push("업무시설(오피스텔 포함) 불허"); }
-  return { apartment, urban, officetel, notes };
+  const worse = (a: UseVerdict, b: UseVerdict): UseVerdict => (a === "prohibited" || b === "prohibited" ? "prohibited" : a === "conditional" || b === "conditional" ? "conditional" : "allowed");
+  let scope = "전층";
+  for (const line0 of raw.split(/\n|(?=<[^>]{1,20}>)/)) {
+    const line = line0.trim();
+    const head = line.match(/^<([^>]{1,20})>/);
+    if (head) scope = head[1].replace(/\s+/g, "");
+    const partial = !/^(전층|전지역|전체)$/.test(scope);
+    const tag = partial ? ` (${scope}만)` : "";
+    if (/공동주택/.test(line)) {
+      if (/(주거복합|복합하는\s*경우|이외의\s*용도와\s*복합|복합건축물)[^)]*제외/.test(line)) { apartment = worse(apartment, "conditional"); notes.push(`공동주택 단독 불허 · 주거복합만 가능${tag}`); }
+      else if (/공동주택\s*중\s*아파트/.test(line)) { apartment = worse(apartment, "conditional"); notes.push(`공동주택 중 아파트 불허${tag}`); }
+      else if (/공동주택\s*중\s*기숙사/.test(line) && !/공동주택(?!\s*중)/.test(line.replace(/공동주택\s*중\s*기숙사/, ""))) { /* 기숙사만 불허 */ }
+      else { apartment = worse(apartment, partial ? "conditional" : "prohibited"); notes.push(`공동주택 불허${tag}`); }
+    }
+    if (/도시형\s*생활주택/.test(line)) {
+      if (/소형주택/.test(line)) { urban = worse(urban, "conditional"); notes.push(`도시형생활주택 중 소형주택 불허(단서 조건 충족 시 허용)${tag}`); }
+      else { urban = worse(urban, partial ? "conditional" : "prohibited"); notes.push(`도시형생활주택 불허${tag}`); }
+    }
+    if (/오피스텔/.test(line) && !/오피스텔\s*(은|을)?\s*제외/.test(line)) { officetel = worse(officetel, partial ? "conditional" : "prohibited"); notes.push(`오피스텔 불허${tag}`); }
+    else if (/제14호의?\s*업무시설(?!\s*중)/.test(line) && !/오피스텔/.test(line)) { officetel = worse(officetel, partial ? "conditional" : "prohibited"); notes.push(`업무시설(오피스텔 포함) 불허${tag}`); }
+  }
+  // 도시형생활주택은 주택법상 공동주택의 한 형태 → 공동주택 제한을 함께 받는다
+  urban = worse(urban, apartment);
+  return { apartment, urban, officetel, notes: [...new Set(notes)] };
 }
 
 export function seoulPlanRows(lot: SeoulPlanLot, opts: { renewal: boolean }): RowPatch[] {
@@ -32,7 +47,8 @@ export function seoulPlanRows(lot: SeoulPlanLot, opts: { renewal: boolean }): Ro
     url: lot.portalUrl, effectiveDate: lot.decisionDate ?? lot.dataDate ?? undefined, excerpt, highlights, kind: "plan",
   });
   const base = pct(lot.stanFar), allow = pct(lot.permitFar), cap = pct(lot.maxFar), bcr = pct(lot.bcr);
-  const h = meters(lot.top), fl = floors(lot.top);
+  const baseH = (lot.top ?? "").match(/기준높이\s*(\d+(?:\.\d+)?)\s*m/);
+  const h = baseH ? Number(baseH[1]) : meters(lot.top), fl = floors(lot.top);
   const v = useVerdictsFromNonuse(lot.nonuseText);
   const zone = lot.zoneName ?? "지구단위계획구역";
   const dateNote = `결정조서 ${lot.decisionDate ?? "-"} · 도형 작성 ${lot.dataDate ?? "-"}`;
@@ -59,7 +75,7 @@ export function seoulPlanRows(lot: SeoulPlanLot, opts: { renewal: boolean }): Ro
   });
   if (lot.top) rows.push({
     id: "plan.height",
-    content: `최고높이 ${lot.top}${lot.lowest ? ` · 최저높이 ${lot.lowest}` : ""} (지구단위계획 — 가로구역별 최고높이 대신 적용)`,
+    content: `최고높이 ${lot.top}${lot.lowest ? ` · 최저높이 ${lot.lowest}` : ""} (지구단위계획 — 가로구역별 최고높이 대신 적용)${h !== null ? `\n규모검토 적용: ${h}m${/완화|기준높이/.test(lot.top) ? " (완화·상향 높이는 조건 이행 시)" : ""}` : ""}`,
     law: `${zone} 결정조서`, note: "지구단위계획 높이가 가로구역 높이기준보다 우선(서울시 가로구역 운영지침 제3조③)",
     status: "verified", missing: undefined,
     params: { ...(h !== null ? { maxHeight: h } : {}), ...(fl !== null ? { maxFloors: fl } : {}) },
