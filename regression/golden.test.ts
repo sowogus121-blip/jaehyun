@@ -39,6 +39,18 @@ const GOLDEN: Golden[] = [
     },
   },
   {
+    name: "천호동 416-2 — 라이브러리 미등록 필지: 서울도시공간포털 획지 결정내용으로 자동 확정",
+    address: "서울특별시 강동구 천호동 416-2",
+    expect: ({ data, rows, params }) => {
+      expect(data.seoulDistrictPlan?.zoneName).toContain("천호·성내");
+      expect(params.far?.value).toBe(800);
+      expect(params.bcr?.value).toBe(60);
+      expect(params.maxHeight?.value).toBe(120);
+      expect(params.useApartment?.value).toBe("conditional");
+      expect(row(rows, "plan.override").content).not.toContain("미반영");
+    },
+  },
+  {
     name: "청주 오송읍 만수리 866·867·869·870 합필 — 오송생명과학단지 상업4-5 (국토부고시 2018-698)",
     address: "충청북도 청주시 흥덕구 오송읍 만수리 866",
     extra: ["867", "869", "870"].map((n) => `충청북도 청주시 흥덕구 오송읍 만수리 ${n}`),
