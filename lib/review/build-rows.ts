@@ -1118,6 +1118,14 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
     if (row && row.status === "verified") rows.set("plan.bcrfar", { ...row, status: "candidate", note: "혼합 용도지역: 면적별 분리 산정 필요" });
   }
 
+  // 지구단위계획 용적률이 있으면 '공공임대 용적률 완화' 행의 조례 일반값(전체 용적률 N% 이내)을 계획 수치로
+  {
+    const relax = rows.get("plan.relax"), bf = rows.get("plan.bcrfar");
+    const far = bf?.params?.far, allow = bf?.params?.relaxedFar;
+    if (relax && typeof far === "number" && (review?.seoulDistrictPlan || /지구단위/.test(bf?.law ?? "")) && /전체 용적률은 \d+% 이내/.test(relax.content)) {
+      rows.set("plan.relax", { ...relax, content: relax.content.replace(/전체 용적률은 \d+% 이내/, `전체 용적률은 지구단위계획 기준 ${far}%${typeof allow === "number" && allow > far ? `(허용 ${allow}%)` : ""} 이내`) });
+    }
+  }
   attachCollected(rows, review, zoneName);
   applySetbackAnnex(rows, review, uses, zoneName);
   applySpacingScope(rows, zoneName);
