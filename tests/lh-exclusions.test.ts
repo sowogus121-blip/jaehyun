@@ -38,6 +38,7 @@ describe("2026 서울·충북 공고 추가 항목", () => {
     const dp = item("매도신청토지의 현재 지구단위계획상 신축매입임대주택 건축(설계)이 불가한 경우");
     expect(assessLhExclusion(dp, { ...base, planPermitsHousing: true }).verdict).toBe("clear");
     expect(assessLhExclusion(dp, { ...base, planPermitsHousing: false }).verdict).toBe("excluded");
+    expect(assessLhExclusion(dp, { ...base, inDistrictPlan: false }).verdict).toBe("clear");
     expect(assessLhExclusion(item("지구단위계획 및 관련법령이 변경될 것으로 판단하여 설계도면에 선반영하여 작성한 경우"), base).verdict).toBe("design");
   });
 });
