@@ -5,6 +5,7 @@ on:
       url: { description: "공식 문서 URL", required: true }
       mode: { description: "html | pdf | links", required: false, default: "pdf" }
       grep: { description: "본문에서 찾을 정규식(선택)", required: false, default: "" }
+      referer: { description: "게시글 주소(쿠키·Referer용, 선택)", required: false, default: "" }
 jobs:
   fetch:
     runs-on: ubuntu-latest
@@ -14,9 +15,12 @@ jobs:
           URL: ${{ github.event.inputs.url }}
           MODE: ${{ github.event.inputs.mode }}
           PAT: ${{ github.event.inputs.grep }}
+          REF: ${{ github.event.inputs.referer }}
         run: |
           sudo apt-get -qq update >/dev/null && sudo apt-get -qq install -y poppler-utils tesseract-ocr tesseract-ocr-kor >/dev/null
-          curl -sL -m 120 -A "Mozilla/5.0" -o doc.bin "$URL"
+          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36"
+          if [ -n "$REF" ]; then curl -sL -m 120 -A "$UA" -c jar -o /dev/null "$REF" || true; fi
+          curl -sL --retry 3 --retry-delay 5 --connect-timeout 30 -m 540 -A "$UA" -b jar -e "${REF:-$URL}" -o doc.bin "$URL" || echo "curl exit $?"
           file doc.bin; ls -la doc.bin
           if [ "$MODE" = "links" ]; then grep -oE 'href="[^"]+"[^>]*>[^<]{0,80}' doc.bin | grep -iE 'down|file|pdf|첨부|atch' | head -50; exit 0; fi
           if [ "$MODE" = "html" ]; then sed -e 's/<[^>]*>/ /g' doc.bin | tr -s ' \n' | head -c 40000; exit 0; fi
