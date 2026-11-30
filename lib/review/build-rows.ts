@@ -1185,14 +1185,18 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
     if (pr && relax && typeof allow === "number" && /주거/.test(zoneName ?? "")) {
       const ord = Number(relax.content.match(/기본\s*(\d+)%/)?.[1] ?? std ?? 0) || (typeof std === "number" ? std : 0);
       const r1 = (v: number) => Math.round(v * 10) / 10;
-      const opts: FarOption[] = [
-        ...pr.rentRates.map((r) => ({ far: r1(allow + ord * r.pct / 100), label: `허용 ${allow}% + 조례 ${ord}%×${r.pct}%${r.years ? ` · 임대의무 ${r.years}년 이상` : ""}`, condition: "주거지역 임대주택 건설 (지구단위계획 시행지침 · 조례 제51조제1항제1호)" })),
-        ...(pr.tempPlus ? [{ far: allow + pr.tempPlus, label: `한시 완화 허용 ${allow}% + ${pr.tempPlus}%p`, condition: `조례 제51조제2항제9호 완화조건 준수 · 건축법 건축허가·신고 대상만(주택법 사업계획승인 대상 제외)${pr.tempUntil ? ` · ${pr.tempUntil}까지` : ""}` }] : []),
-      ];
+      const rent = pr.rentRates.map((r) => ({ far: r1(allow + ord * r.pct / 100), label: r.years ? `임대의무 ${r.years}년 이상` : "임대주택 건설", condition: `주거지역 임대주택 건설 — 허용 ${allow}% + 조례 ${ord}%×${r.pct}% (지구단위계획 시행지침 · 조례 제51조제1항제1호)` }));
+      const temp = pr.tempPlus ? [{ far: allow + pr.tempPlus, label: "소규모 한시 완화", condition: `허용 ${allow}% + ${pr.tempPlus}%p · 조례 제51조제2항제9호 완화조건 준수 · 건축법 건축허가·신고 대상만(30세대 이상 공동주택 = 사업계획승인 → 미적용)${pr.tempUntil ? ` · ${pr.tempUntil}까지 허가 신청` : ""}` }] : [];
+      const opts: FarOption[] = [...rent, ...temp];
       if (opts.length) {
         const src = pr.source ? [{ title: pr.source.title, url: pr.source.url, kind: "plan" as const, verbatim: true, excerpt: opts.map((o) => `${o.label} = ${o.far}% (${o.condition})`).join("\n") }] : [];
         rows.set("plan.relax", { ...relax,
-          content: [`지구단위계획 기준 ${std ?? "-"}% / 허용 ${allow}% 기준 추가 완화`, ...opts.map((o) => `· ${o.label} → ${o.far}%`)].join("\n"),
+          content: [
+            `기본: 기준 ${std ?? "-"}% → 인센티브 이행 시 허용 ${allow}%. 아래 조건을 채우면 더 받음`,
+            ...(rent.length ? [`· 임대주택을 지으면 → ${rent.map((o) => `${o.far}% (${o.label})`).join(" / ")} — 공동주택 대상, 오피스텔은 해당 여부 별도 확인`] : []),
+            ...(temp.length ? [`· 소규모 한시 완화 → ${temp[0].far}%${pr.tempUntil ? ` (${pr.tempUntil}까지 허가 신청)` : ""} — 건축허가 사업만, 30세대 이상 아파트는 불가`] : []),
+            rent.length ? `※ 계산: 허용 ${allow}% + 조례 ${ord}% × ${pr.rentRates.map((r) => `${r.pct}%`).join("·")}` : "",
+          ].filter(Boolean).join("\n"),
           note: `결정고시 시행지침 원문 자동 판독${pr.tempPlus ? " · 한시 완화는 건축허가 사업만 (30세대 이상 공동주택 = 사업계획승인 → 미적용)" : ""} · 임대주택 완화는 오피스텔(준주택) 적용 여부 별도`,
           law: `${pr.source?.title ?? "지구단위계획 결정고시"} · 서울특별시 도시계획 조례 제51조`,
           status: "verified", params: { ...Object.fromEntries(Object.entries(relax.params ?? {}).filter(([k]) => k !== "relaxedFar")), relaxedFarOptions: opts },
