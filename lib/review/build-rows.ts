@@ -1195,7 +1195,7 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
             `기본: 기준 ${std ?? "-"}% → 인센티브 이행 시 허용 ${allow}%. 아래 조건을 채우면 더 받음`,
             ...(rent.length ? [`· 임대주택을 지으면 → ${rent.map((o) => `${o.far}% (${o.label})`).join(" / ")} — 공동주택 대상, 오피스텔은 해당 여부 별도 확인`] : []),
             ...(temp.length ? [`· 소규모 한시 완화 → ${temp[0].far}%${pr.tempUntil ? ` (${pr.tempUntil}까지 허가 신청)` : ""} — 건축허가 사업만, 30세대 이상 아파트는 불가`] : []),
-            rent.length ? `※ 계산: 허용 ${allow}% + 조례 ${ord}% × ${pr.rentRates.map((r) => `${r.pct}%`).join("·")}` : "",
+            rent.length ? `※ 임대 보너스 = 조례 용적률 ${ord}%의 ${pr.rentRates.map((r) => `${r.pct}%`).join("·")} = ${pr.rentRates.map((r) => `+${r1(ord * r.pct / 100)}%p`).join("·")} → 허용 ${allow}%에 더함 (인센티브 없이 임대만 하면 기준 ${std ?? "-"}%에 더함)` : "",
           ].filter(Boolean).join("\n"),
           note: `결정고시 시행지침 원문 자동 판독${pr.tempPlus ? " · 한시 완화는 건축허가 사업만 (30세대 이상 공동주택 = 사업계획승인 → 미적용)" : ""} · 임대주택 완화는 오피스텔(준주택) 적용 여부 별도`,
           law: `${pr.source?.title ?? "지구단위계획 결정고시"} · 서울특별시 도시계획 조례 제51조`,
