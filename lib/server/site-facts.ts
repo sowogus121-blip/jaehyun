@@ -7,6 +7,7 @@
  */
 import { fetchJson } from "./law-api";
 import type { LandUseDesignation } from "../review/special-zones";
+import { analyzeFrontage, type CadastralParcel, type FrontageResult, type LonLat } from "../review/frontage";
 
 export interface RoadInfo { name: string; widthText: string; minWidth: number | null; source: string }
 export interface BuildingRecord { name: string; use: string; totalArea: number | null; floors: string; approvedAt: string | null; households: number | null; source: string }
@@ -18,6 +19,8 @@ export interface SiteFacts {
   permits: PermitRecord[] | null;
   /** 토지이용계획확인서 전체 지역·지구 (국토계획법 + 다른 법령) */
   designations: LandUseDesignation[] | null;
+  /** 지적도형 대조 접도 (대지 경계에 실제로 닿은 도로 지목 필지·폭) */
+  frontage?: FrontageResult | null;
   notes: string[];
 }
 
@@ -147,13 +150,42 @@ async function dataGoKr(paths: string[], query: Record<string, string>, serviceK
   throw new Error(/HTTP 503|SERVICETIMEOUT|연결실패/.test(last) ? "공공데이터포털 일시 장애(서비스 연결 실패) · 잠시 후 다시 수집" : (last || "건축HUB 조회 실패"));
 }
 
-export async function collectSiteFacts(opts: { pnu: string | null; bbox: [number, number, number, number] | null; vworldKey: string; domain: string; dataKey: string }): Promise<SiteFacts> {
+type GeoFeature = { properties?: Record<string, unknown>; geometry?: { type?: string; coordinates?: unknown } };
+async function featuresWithGeometry(layer: string, bbox: [number, number, number, number], key: string, domain: string, size = 300): Promise<GeoFeature[]> {
+  const params = new URLSearchParams({
+    service: "data", request: "GetFeature", data: layer, key, domain, format: "json",
+    geometry: "true", attribute: "true", size: String(size), crs: "EPSG:4326", geomFilter: `BOX(${bbox.join(",")})`,
+  });
+  const data = await fetchJson(`https://api.vworld.kr/req/data?${params.toString()}`);
+  return (data?.response?.result?.featureCollection?.features ?? []) as GeoFeature[];
+}
+const polygonsOf = (g: GeoFeature["geometry"]): LonLat[][][] => !g ? [] : g.type === "Polygon" ? [g.coordinates as LonLat[][]] : g.type === "MultiPolygon" ? g.coordinates as LonLat[][][] : [];
+const linesOf = (g: GeoFeature["geometry"]): LonLat[][] => !g ? [] : g.type === "LineString" ? [g.coordinates as LonLat[]] : g.type === "MultiLineString" ? g.coordinates as LonLat[][] : [];
+
+/** 지적도(연속지적) 경계 대조로 대지에 실제 닿은 도로 필지·폭·도로명 */
+export async function cadastralFrontage(sitePnus: string[], bbox: [number, number, number, number], key: string, domain: string): Promise<FrontageResult | null> {
+  const box = expandBox(bbox, 90);
+  const [cb, rd] = await Promise.all([featuresWithGeometry("LP_PA_CBND_BUBUN", box, key, domain, 1000), featuresWithGeometry("LT_L_SPRD", box, key, domain, 100).catch(() => [])]);
+  const parcels: CadastralParcel[] = [];
+  for (const f of cb) {
+    const p = f.properties ?? {};
+    const pnu = text(p, ["pnu", "PNU"]); const jibunRaw = text(p, ["jibun", "JIBUN"]) ?? "";
+    if (!pnu) continue;
+    const m = jibunRaw.replace(/\s+/g, "").match(/^(산?\d+(?:-\d+)?)(\D*)$/);
+    for (const poly of polygonsOf(f.geometry)) parcels.push({ pnu, jibun: m?.[1] ?? jibunRaw, jimok: m?.[2] ?? "", rings: poly });
+  }
+  const roads = rd.map((f) => ({ name: text(f.properties ?? {}, ["rn", "RN", "rd_nm", "RD_NM", "road_nm"]) ?? "", lines: linesOf(f.geometry) })).filter((r) => r.name && r.lines.length);
+  return analyzeFrontage(parcels, sitePnus, roads);
+}
+
+export async function collectSiteFacts(opts: { pnu: string | null; bbox: [number, number, number, number] | null; vworldKey: string; domain: string; dataKey: string; extraPnus?: string[] }): Promise<SiteFacts> {
   const notes: string[] = [];
   const facts: SiteFacts = { land: null, roads: [], buildings: null, permits: null, designations: null, notes };
   const tasks: Promise<void>[] = [];
   if (opts.pnu && opts.vworldKey) tasks.push(landCharacteristics(opts.pnu, opts.vworldKey, opts.domain).then((v) => { facts.land = v; }).catch((e) => { notes.push("토지특성정보 조회 실패: " + (e instanceof Error ? e.message : "")); }));
   if (opts.pnu && opts.vworldKey) tasks.push(landUseAttributes(opts.pnu, opts.vworldKey, opts.domain).then((v) => { facts.designations = v; }).catch((e) => { notes.push("토지이용계획 속성 조회 실패: " + (e instanceof Error ? e.message : "")); }));
   if (opts.bbox && opts.vworldKey) tasks.push(roads(opts.bbox, opts.vworldKey, opts.domain).then((v) => { facts.roads = v; }).catch((e) => { notes.push("인접 도로 조회 실패: " + (e instanceof Error ? e.message : "")); }));
+  if (opts.bbox && opts.pnu && opts.vworldKey) tasks.push(cadastralFrontage([opts.pnu, ...(opts.extraPnus ?? [])], opts.bbox, opts.vworldKey, opts.domain).then((v) => { facts.frontage = v; }).catch((e) => { notes.push("지적 접도 대조 실패: " + (e instanceof Error ? e.message : "")); }));
   const p = opts.pnu ? pnuParams(opts.pnu) : null;
   if (p && opts.dataKey) {
     tasks.push(dataGoKr(["BldRgstHubService/getBrTitleInfo"], p, opts.dataKey).then((items) => {

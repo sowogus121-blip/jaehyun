@@ -89,6 +89,9 @@ export interface RuleParams {
   useApartment?: UseVerdict;
   useUrban?: UseVerdict;
   useOfficetel?: UseVerdict;
+  lhCloseDday?: number;           // LH 공고 접수 마감까지 남은 날(음수 = 마감)
+  frontageRoadLength?: number;    // 지적 대조: 도로에 접한 대지 경계 길이(m)
+  frontageMaxRoadWidth?: number;  // 지적 대조: 접한 도로 최대 폭(m)
   officetelMinRoad?: number;     // 조례: 오피스텔 접도 최소 도로 폭(m)
   officetelMaxFloorArea?: number; // 조례: 업무시설(오피스텔) 바닥면적 합계 한도(㎡, 미만)
   mechApartment?: UseVerdict;   // 지자체 조례상 기계식 설치 가능 여부
