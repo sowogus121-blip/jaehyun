@@ -272,7 +272,10 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
     return u;
   };
   const envelope = floorLimit !== null ? plannedBuildingArea * floorLimit : Infinity;
-  const unitsByFar = solve(legalMaxFloorArea);
+  // 조례(용도지역 건축제한 별표): 업무시설(오피스텔) 바닥면적 합계 한도 — 예) 서울 3종일반주거 3,000㎡ 미만
+  const offCap = scenario.use === "officetel" ? params.officetelMaxFloorArea?.value as number | undefined : undefined;
+  const offLimit = offCap ? offCap - 0.01 : Infinity;
+  const unitsByFar = solve(Math.min(legalMaxFloorArea, offLimit));
   const unitsByEnvelope = floorLimit !== null ? solve(envelope) : null;
   const units = Math.min(unitsByFar, unitsByEnvelope ?? Infinity);
   if (unitsByEnvelope !== null && unitsByEnvelope < unitsByFar) warnings.push(`층수 제한(${floorLimit}층)으로 용적률 한도보다 ${unitsByFar - unitsByEnvelope}${word} 적게 계획됨`);
@@ -386,6 +389,11 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
   const landscapeRatio = params.landscapeRatio?.value as number | undefined;
   const plannedBcr = A > 0 ? plannedBuildingArea / A * 100 : 0;
   const plannedFar = A > 0 ? aboveGroundArea / A * 100 : 0;
+  if (offCap) {
+    const spare = legalMaxFloorArea - aboveGroundArea;
+    if (offCap < legalMaxFloorArea) conditions.push(`조례: 업무시설(오피스텔) 바닥면적 합계 ${fmt(offCap)}㎡ 미만 → 오피스텔 지상 ${fmt(aboveGroundArea)}㎡로 제한 · 남는 용적률 약 ${fmt(spare)}㎡는 근린생활시설 등 다른 용도로 채워야 법정 용적률 도달 (주차·연면적 미반영) · 업무시설로 쓰는 지하층 면적도 합산`);
+    else conditions.push(`조례: 업무시설(오피스텔) 바닥면적 합계 ${fmt(offCap)}㎡ 미만 (계획 ${fmt(aboveGroundArea)}㎡ · 업무시설로 쓰는 지하층 면적도 합산)`);
+  }
   const openSpaceRequired = scenario.use === "officetel" ? aboveGroundArea >= 5000 : false;
   if (openSpaceRequired) conditions.push("오피스텔 바닥면적 5,000㎡ 이상: 공개공지 대상 여부 확인 (법규검토표 공개공지 행)");
 
@@ -397,6 +405,7 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
     { label: "용적률", limit: `${fmt(farV)}% 이하 (${farLabel})`, planned: `${fmt(plannedFar, 2)}%`, ok: plannedFar <= farV + 1e-6 },
     { label: "층수", limit: floorLimit !== null ? `${floorLimit}층 이하` : "제한 미확정", planned: `지상 ${floorsAbove}층`, ok: floorLimit !== null ? floorsAbove <= floorLimit : null },
     ...(maxHeight ? [{ label: "높이", limit: `${maxHeight}m 이하`, planned: `${fmt(heightEstimate)}m`, ok: heightEstimate <= maxHeight }] : []),
+    ...(offCap ? [{ label: "오피스텔 바닥면적", limit: `${fmt(offCap)}㎡ 미만 (조례)`, planned: `${fmt(aboveGroundArea)}㎡`, ok: aboveGroundArea < offCap }] : []),
     ...(lh && lhMin ? [{ label: "LH 최소 호수", limit: `${lhMin}호 이상`, planned: `${units}${word}`, ok: units >= lhMin }] : []),
   ];
 
@@ -409,7 +418,7 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
       ? `계획 건축면적 = min(기준층 ${scenario.unitsPerFloor}${word} × ${fmt(grossPerUnit, 2)}㎡, 최대 건축면적) = ${fmt(plannedBuildingArea, 2)}㎡`
       : `계획 건축면적 = 최대 건축면적 × 배치효율 ${a.floorPlateRatio}% = ${fmt(plannedBuildingArea, 2)}㎡`,
     `${word}당 지상 면적 = 평균 전용 ${fmt(avgExclusive, 2)}㎡ ÷ ${fmt(farEff * 100, 0)}% = ${fmt(grossPerUnit, 2)}㎡`,
-    `${word}수 = (연면적 한도 − 부대시설) ÷ ${word}당 면적 → 용적률 기준 ${unitsByFar}${word}${unitsByEnvelope !== null ? `, 층수 기준 ${unitsByEnvelope}${word}` : ""} → ${units}${word}`,
+    `${word}수 = (연면적 한도${offCap && offCap < legalMaxFloorArea ? ` min(${fmt(legalMaxFloorArea, 2)}, 조례 업무시설 ${fmt(offCap)}㎡ 미만)` : ""} − 부대시설) ÷ ${word}당 면적 → 용적률 기준 ${unitsByFar}${word}${unitsByEnvelope !== null ? `, 층수 기준 ${unitsByEnvelope}${word}` : ""} → ${units}${word}`,
     `계획 가능 연면적(지상) = 주거 ${fmt(residentialGross, 2)}㎡ + 부대시설 ${fmt(amenityArea, 2)}㎡ = ${fmt(aboveGroundArea, 2)}㎡`,
     `지상 층수 = ${fmt(aboveGroundArea, 2)}㎡ ÷ ${fmt(plannedBuildingArea, 2)}㎡ = ${floorsAbove}층`,
     ratio !== undefined && ratio !== null ? `법정 주차 = ${units}${word} × ${ratio}대 = ${legal}대${special03 !== null ? ` / 0.3대 특례 ${special03}대` : ""}`

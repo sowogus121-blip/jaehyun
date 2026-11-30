@@ -22,7 +22,12 @@ export function keyIssuesRow(rows: Map<string, ReviewRow>): ReviewRow | null {
   } else if (p.useApartment === "prohibited" || p.useUrban === "prohibited") {
     items.push(`공동주택 ${V(p.useApartment)} · 도시형생활주택 ${V(p.useUrban)} [→ 건축행위 가능 여부]`); cite("plan.use");
   }
-  if (p.useOfficetel === "prohibited") { items.push("오피스텔 불가 (불허용도) [→ 건축행위 가능 여부]"); cite("plan.use"); }
+  const offLine = (get("plan.use")?.content ?? "").split("\n").find((l) => /오피스텔\(업무시설\):/.test(l) && /너비|바닥면적/.test(l));
+  const offBody = offLine ? offLine.replace(/^·\s*(조례 — )?오피스텔\(업무시설\):\s*(불가|조건부)\s*—\s*/, "").replace(/\*\*/g, "") : "";
+  if (p.useOfficetel === "prohibited") { items.push(`오피스텔 불가${offBody && /:\s*불가\s*—/.test(offLine ?? "") ? ` — 조례 조건 미충족: ${offBody.slice(0, 200)}` : " (불허용도)"} [→ 건축행위 가능 여부]`); cite("plan.use"); }
+  else if (p.useOfficetel === "conditional" && offBody) {
+    items.push(`오피스텔 조건부 — ${offBody.slice(0, 220)}${p.officetelMaxFloorArea ? ` · 용적률 남는 부분은 근린생활시설 등 다른 용도로` : ""} [→ 건축행위 가능 여부]`); cite("plan.use");
+  }
   else if (p.useOfficetel === "conditional") {
     const line = (get("plan.use")?.content ?? "").split("\n").find((l) => /오피스텔/.test(l) && /조례|바닥면적|도로/.test(l));
     items.push(`오피스텔 조건부${line ? ` — ${line.replace(/^·\s*(조례 — )?/, "").replace(/\*\*/g, "").slice(0, 200)}` : " (용도지역 조례 조건 확인)"} [→ 건축행위 가능 여부]`); cite("plan.use");

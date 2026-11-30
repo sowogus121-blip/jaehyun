@@ -19,7 +19,7 @@ export const PARAM_LABEL: Record<ParamKey, string> = {
   maxFloors: "최고층수(층)", parkingNonResSqm: "비주거 주차(㎡당 1대)", setbackLoss: "건축한계선 후퇴 면적(㎡)", urbanParkingUseCondition: "도생 주차 = 허용용도 조건", lhSeismicHeight: "LH 내진확인 높이(m)", lhHighRiseHeight: "LH 고층 제외 높이(m)", lhHighRiseFloors: "LH 고층 제외 층수", lhExcavationDepth: "LH 굴착깊이 제외(m)", maxHeight: "최고높이(m)", landscapeRatio: "조경비율(%)",
   parkingApartment: "공동주택 주차(대/세대)", parkingUrban: "도시형생활주택 주차(대/세대)", parkingOfficetel: "오피스텔 주차(대/호)",
   parkingApartmentTiers: "공동주택 세대당 최소주차(구간)", parkingUrbanTiers: "도시형생활주택 세대당 최소주차(구간)", parkingOfficetelTiers: "오피스텔 호당 최소주차(구간)",
-  useApartment: "공동주택 허용", useUrban: "도시형생활주택 허용", useOfficetel: "오피스텔 허용",
+  useApartment: "공동주택 허용", useUrban: "도시형생활주택 허용", useOfficetel: "오피스텔 허용", officetelMinRoad: "오피스텔 접도 최소폭(m)", officetelMaxFloorArea: "오피스텔 바닥면적 한도(㎡ 미만)",
   mechApartment: "조례 기계식(공동주택)", mechUrban: "조례 기계식(도생)", mechOfficetel: "조례 기계식(오피스텔)",
   mechMaxPercent: "조례 기계식 최대비율(%)", mechMinStalls: "조례 기계식 최소대수(대)",
   lhMechApartment: "LH 기계식 인수(공동주택)", lhMechUrban: "LH 기계식 인수(도생)", lhMechOfficetel: "LH 기계식 인수(오피스텔)",
@@ -31,7 +31,7 @@ export const PARAM_LABEL: Record<ParamKey, string> = {
 export const NUMERIC_PARAMS: ParamKey[] = [
   "siteArea", "bcr", "far", "relaxedFar", "residentialFarCap", "residentialFarCapRelaxed", "nonResidentialMinRatio", "parkingNonResSqm", "setbackLoss", "urbanParkingUseCondition", "lhSeismicHeight", "lhHighRiseHeight", "lhHighRiseFloors", "lhExcavationDepth", "maxFloors", "maxHeight", "landscapeRatio",
   "parkingApartment", "parkingUrban", "parkingOfficetel", "mechMaxPercent", "mechMinStalls",
-  "lhMechMaxPercent", "lhParking03MaxArea", "lhMinHomes", "lhCommunityThreshold", "lhCommunitySqmPerHome", "publicOpenSpaceRatio", "approvalThreshold",
+  "lhMechMaxPercent", "lhParking03MaxArea", "lhMinHomes", "lhCommunityThreshold", "lhCommunitySqmPerHome", "publicOpenSpaceRatio", "approvalThreshold", "officetelMinRoad", "officetelMaxFloorArea",
 ];
 export const VERDICT_PARAMS: ParamKey[] = [
   "useApartment", "useUrban", "useOfficetel", "mechApartment", "mechUrban", "mechOfficetel",
