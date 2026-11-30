@@ -1200,6 +1200,15 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
   applySpacingScope(rows, zoneName);
   markProhibited(rows);
   tidyRows(rows);
+  // 오피스텔 조건부인데 면적 한도가 수치로 안 들어간 경우(라이브러리·검토자 입력 행 등): 내용·근거 원문에서 다시 판독
+  {
+    const u = rows.get("plan.use");
+    if (u && u.params?.useOfficetel === "conditional" && u.params.officetelMaxFloorArea === undefined) {
+      const lim = officetelAnnexLimits([u.content, ...(u.sources ?? []).map((x) => x.excerpt ?? "")].join("\n"))
+        ?? (() => { const m = [u.content, ...(u.sources ?? []).map((x) => x.excerpt ?? "")].join(" ").match(/(?:업무시설|오피스텔)[^.\n]{0,80}바닥면적의?\s*합계가?\s*(\d+)\s*천\s*(?:제곱미터|㎡)\s*(미만|이하)/); return m ? { maxFloorArea: Number(m[1]) * 1000, minRoad: undefined } : null; })();
+      if (lim?.maxFloorArea) rows.set("plan.use", { ...u, params: { ...u.params, officetelMaxFloorArea: lim.maxFloorArea, ...(lim.minRoad ? { officetelMinRoad: lim.minRoad } : {}) } });
+    }
+  }
   const key = keyIssuesRow(rows);
   if (key) rows.set(key.id, key);
   return orderRows([...rows.values()]);
