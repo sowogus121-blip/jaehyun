@@ -172,6 +172,10 @@ export function extractLhMechRule(quotes: string[]): LhMechRule | null {
   return {
     excluded: !!ex, excludedQuote: ex ? ex[0] : null,
     requirement, ratioText, maxPercent: pct ? Number(pct[1]) : null,
-    apartmentExcluded: !!requirement && /주거용\s*오피스텔\s*또는\s*도시형\s*생활주택/.test(requirement) && !/공동주택|아파트/.test(requirement),
+    // 대상요건의 주택유형 항목((3) 주거용오피스텔 또는 도시형생활주택)이 PDF 줄바꿈으로 다른 문구 조각에 있어도 잡는다
+    apartmentExcluded: (!!requirement && /주거용\s*오피스텔\s*또는\s*도시형\s*생활주택/.test(requirement) && !/공동주택|아파트/.test(requirement))
+      || /\(3\)\s*주거용\s*오피스텔\s*또는\s*도시형\s*생?/.test(all)
+      // "주거용오피스텔․도시형생활주택 외 타 주택유형 … 주차는 자주식으로 계획" (2026 서울 7차 정정공고)
+      || /주거용\s*오피스텔\s*[․·ㆍ,]?\s*도시형\s*생활주택\s*외\s*타\s*주택유형[^。]{0,60}자주식/.test(all),
   };
 }

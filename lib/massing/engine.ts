@@ -391,7 +391,7 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
   const plannedFar = A > 0 ? aboveGroundArea / A * 100 : 0;
   if (offCap) {
     const spare = legalMaxFloorArea - aboveGroundArea;
-    if (offCap < legalMaxFloorArea) conditions.push(`조례: 업무시설(오피스텔) 바닥면적 합계 ${fmt(offCap)}㎡ 미만 → 오피스텔 지상 ${fmt(aboveGroundArea)}㎡로 제한 · 남는 용적률 약 ${fmt(spare)}㎡는 근린생활시설 등 다른 용도로 채워야 법정 용적률 도달 (주차·연면적 미반영) · 업무시설로 쓰는 지하층 면적도 합산`);
+    if (offCap < legalMaxFloorArea) conditions.push(`조례: 업무시설(오피스텔) 바닥면적 합계 ${fmt(offCap)}㎡ 미만 → 오피스텔 지상 ${fmt(aboveGroundArea)}㎡로 제한 · 남는 용적률 약 ${fmt(spare)}㎡${lh ? "는 비워둠 (LH: 근린생활시설 매입 안 함 · 근생 포함 시 건물 전체 매입제외 가능)" : "는 근린생활시설 등 다른 용도로 채워야 법정 용적률 도달 (주차·연면적 미반영)"} · 업무시설로 쓰는 지하층 면적도 합산`);
     else conditions.push(`조례: 업무시설(오피스텔) 바닥면적 합계 ${fmt(offCap)}㎡ 미만 (계획 ${fmt(aboveGroundArea)}㎡ · 업무시설로 쓰는 지하층 면적도 합산)`);
   }
   const openSpaceRequired = scenario.use === "officetel" ? aboveGroundArea >= 5000 : false;

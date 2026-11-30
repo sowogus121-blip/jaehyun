@@ -39,12 +39,25 @@ describe("규모검토: 오피스텔 바닥면적 한도", () => {
   it("300%면 오피스텔은 3,000㎡ 미만으로 묶이고 나머지는 다른 용도 조건", () => {
     const r = runScenario({ params, scenario: defaultScenario("officetel", "r", { farMode: "relaxed", relaxedFar: 300 }), assumptions: DEFAULT_ASSUMPTIONS, site });
     expect(r.aboveGroundArea).toBeLessThan(3000);
-    expect(r.conditions.join(" ")).toContain("근린생활시설 등 다른 용도");
+    expect(r.conditions.join(" ")).toContain("근생 포함 시 건물 전체 매입제외");
     expect(r.checks.find((c) => c.label === "오피스텔 바닥면적")?.ok).toBe(true);
   });
   it("250%(2,837㎡)면 한도 안", () => {
     const r = runScenario({ params, scenario: defaultScenario("officetel", "b", { farMode: "base" }), assumptions: DEFAULT_ASSUMPTIONS, site });
     expect(r.conditions.join(" ")).not.toContain("다른 용도로 채워야");
     expect(r.aboveGroundArea).toBeLessThanOrEqual(1134.8 * 2.5);
+  });
+});
+
+import { extractLhMechRule } from "../lib/review/parking-rules";
+describe("LH 기계식 공동주택 제외 (서울 7차 정정공고 문구 조각)", () => {
+  it("'주거용오피스텔․도시형생활주택 외 타 주택유형 … 자주식' → 공동주택 기계식 불가", () => {
+    const r = extractLhMechRule([
+      "⑤ 기계식 주차 설치 허용기준 ㅇ (대상요건) (1) 서울·인천·경기도 역세권(GTX역 포함 도시철도역 (개통 예정 역 포함, 이하 동일) 출구로부터 직선거리 500m 내),",
+      "* 착공된 구간에 해당 역이 반영된 경우 착공된 것으로 인정 ㅇ 기계식 주차 비율 * 150세대 이상 : 총 주차대수의 50% 이하로 계획 ** 150세대 미만 : 총 주차대수의 50% 이하로 계획하되,",
+      "※ 단, 기계식 주차대수 비율이 상기 기준을 일부 초과하는 경우 건축계획과 주차대수의 적정성을 고려하여 심의에서 수용여부 결정 가. 주거용오피스텔․도시형생활주택 외 타 주택유형이 혼합된 경우, 타 주택유형에 따라 발생하는 주차는 자주식으로 계획.",
+    ])!;
+    expect(r.apartmentExcluded).toBe(true);
+    expect(r.maxPercent).toBe(50);
   });
 });
