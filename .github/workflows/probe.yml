@@ -1,0 +1,18 @@
+name: probe
+on:
+  workflow_dispatch:
+    inputs:
+      address: { description: "주소", required: true }
+      jq: { description: "jq 필터", required: false, default: "." }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: site-review 원자료
+        env:
+          ADDR: ${{ github.event.inputs.address }}
+          FILTER: ${{ github.event.inputs.jq }}
+        run: |
+          body=$(jq -n --arg a "$ADDR" '{address:$a}')
+          curl -s -m 280 -X POST https://lh-plan-lab.vercel.app/api/site-review -H 'Content-Type: application/json' -d "$body" -o r.json
+          jq -r "$FILTER" r.json | head -c 60000
