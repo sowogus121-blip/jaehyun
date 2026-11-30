@@ -430,6 +430,8 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
   );
 
   const approvalN = params.approvalThreshold?.value as number | undefined;
+  if (approvalN && scenario.use !== "officetel" && units >= approvalN && /한시/.test(farLabel))
+    blockers.push(`한시 용적률 완화는 건축법 건축허가 대상만 — ${units}${word} ≥ ${approvalN}세대는 주택법 사업계획승인 대상이라 미적용 (${approvalN - 1}${word} 이하로 줄이거나 다른 완화 경로)`);
   if (approvalN && scenario.use !== "officetel" && units >= approvalN) warnings.push(`주택법 사업계획승인 대상 (${units}${word} ≥ ${approvalN}세대 기준) → 주택건설기준(소음·부대복리·주차 등) 전면 적용`);
   const feasibility: Feasibility = blockers.length ? "blocked" : planOverride ? "hold" : conditions.some((c) => c.startsWith("검토요망")) ? "review" : conditions.length ? "conditional" : "ok";
   return {

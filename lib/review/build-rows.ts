@@ -19,7 +19,7 @@ import { assessLhExclusion, VERDICT_LABEL, type ExclusionVerdict } from "./lh-ex
 import { nearestAirBase, seoulStreetHeight, airDefenseLimit, flightSafetyLimit, parseAirDefenseAmsl, parseFlightSafety, type HeightLimit } from "./height-limits";
 import { keySentencesFor } from "../report/format";
 import { extractParkingRules, extractLhMechRule, describeTiers, type ParkingRule } from "./parking-rules";
-import type { ReviewRow, RowStatus, SiteInput, SourceRef, UseKind } from "./types";
+import type { FarOption, ReviewRow, RowStatus, SiteInput, SourceRef, UseKind } from "./types";
 import { USE_SHORT } from "./types";
 
 
@@ -1145,6 +1145,29 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
     const far = bf?.params?.far, allow = bf?.params?.relaxedFar;
     if (relax && typeof far === "number" && (review?.seoulDistrictPlan || /지구단위/.test(bf?.law ?? "")) && /전체 용적률은 \d+% 이내/.test(relax.content)) {
       rows.set("plan.relax", { ...relax, content: relax.content.replace(/전체 용적률은 \d+% 이내/, `전체 용적률은 지구단위계획 기준 ${far}%${typeof allow === "number" && allow > far ? `(허용 ${allow}%)` : ""} 이내`) });
+    }
+  }
+  // 서울 지구단위계획 결정고시 시행지침: 임대주택 완화(허용 + 조례용적률×가산율)·소규모 한시 완화(+N%p)
+  {
+    const pr = review?.seoulDistrictPlan?.planRules;
+    const relax = rows.get("plan.relax"), bf = rows.get("plan.bcrfar");
+    const allow = bf?.params?.relaxedFar, std = bf?.params?.far;
+    if (pr && relax && typeof allow === "number" && /주거/.test(zoneName ?? "")) {
+      const ord = Number(relax.content.match(/기본\s*(\d+)%/)?.[1] ?? std ?? 0) || (typeof std === "number" ? std : 0);
+      const r1 = (v: number) => Math.round(v * 10) / 10;
+      const opts: FarOption[] = [
+        ...pr.rentRates.map((r) => ({ far: r1(allow + ord * r.pct / 100), label: `허용 ${allow}% + 조례 ${ord}%×${r.pct}%${r.years ? ` · 임대의무 ${r.years}년 이상` : ""}`, condition: "주거지역 임대주택 건설 (지구단위계획 시행지침 · 조례 제51조제1항제1호)" })),
+        ...(pr.tempPlus ? [{ far: allow + pr.tempPlus, label: `한시 완화 허용 ${allow}% + ${pr.tempPlus}%p`, condition: `조례 제51조제2항제9호 완화조건 준수 · 건축법 건축허가·신고 대상만(주택법 사업계획승인 대상 제외)${pr.tempUntil ? ` · ${pr.tempUntil}까지` : ""}` }] : []),
+      ];
+      if (opts.length) {
+        const src = pr.source ? [{ title: pr.source.title, url: pr.source.url, kind: "plan" as const, verbatim: true, excerpt: opts.map((o) => `${o.label} = ${o.far}% (${o.condition})`).join("\n") }] : [];
+        rows.set("plan.relax", { ...relax,
+          content: [`지구단위계획 기준 ${std ?? "-"}% / 허용 ${allow}% 기준 추가 완화`, ...opts.map((o) => `· ${o.label} → ${o.far}%`)].join("\n"),
+          note: `결정고시 시행지침 원문 자동 판독${pr.tempPlus ? " · 한시 완화는 건축허가 사업만 (30세대 이상 공동주택 = 사업계획승인 → 미적용)" : ""} · 임대주택 완화는 오피스텔(준주택) 적용 여부 별도`,
+          law: `${pr.source?.title ?? "지구단위계획 결정고시"} · 서울특별시 도시계획 조례 제51조`,
+          status: "verified", params: { ...Object.fromEntries(Object.entries(relax.params ?? {}).filter(([k]) => k !== "relaxedFar")), relaxedFarOptions: opts },
+          sources: [...src, ...(relax.sources ?? [])], missing: undefined });
+      }
     }
   }
   attachCollected(rows, review, zoneName);
