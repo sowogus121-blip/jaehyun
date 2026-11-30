@@ -26,7 +26,7 @@ export function keyIssuesRow(rows: Map<string, ReviewRow>): ReviewRow | null {
   const offBody = offLine ? offLine.replace(/^·\s*(조례 — )?오피스텔\(업무시설\):\s*(불가|조건부)\s*—\s*/, "").replace(/\*\*/g, "") : "";
   if (p.useOfficetel === "prohibited") { items.push(`오피스텔 불가${offBody && /:\s*불가\s*—/.test(offLine ?? "") ? ` — 조례 조건 미충족: ${offBody.slice(0, 200)}` : " (불허용도)"} [→ 건축행위 가능 여부]`); cite("plan.use"); }
   else if (p.useOfficetel === "conditional" && offBody) {
-    items.push(`오피스텔 조건부 — ${offBody.slice(0, 220)}${p.officetelMaxFloorArea ? (p.lhParking03 !== undefined || p.lhMechMaxPercent !== undefined
+    items.push(`오피스텔 조건부 — ${offBody.slice(0, 400)}${p.officetelMaxFloorArea ? (p.lhParking03 !== undefined || p.lhMechMaxPercent !== undefined
       ? " · LH: 근린생활시설은 매입하지 않고 근생 포함 시 건물 전체 매입제외 가능 → 남는 용적률은 근생으로 채우지 말고 오피스텔 한도까지만"
       : " · 용적률 남는 부분은 근린생활시설 등 다른 용도로") : ""} [→ 건축행위 가능 여부]`); cite("plan.use");
   }

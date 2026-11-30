@@ -380,11 +380,13 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
     const roadOk = offLim.minRoad && maxRoad !== null ? maxRoad >= offLim.minRoad : null;
     const relaxOk = offLim.relaxRoad && maxRoad !== null ? maxRoad >= offLim.relaxRoad : null;
     if (roadOk === false && !relaxOk) offFinal = "prohibited";
+    const best = front?.roadEdges.filter((e) => e.roadWidth).sort((a, b) => (b.roadWidth ?? 0) - (a.roadWidth ?? 0))[0];
+    const roadNow = maxRoad !== null ? `${best?.roadName ?? "접한 도로"} 폭 약 ${maxRoad}m` : null;
     const parts = [
-      offLim.minRoad ? `너비 ${offLim.minRoad}m 이상 도로에 접한 대지${maxRoad !== null ? (roadOk ? ` (접도 ${maxRoad}m 이상 ✓)` : ` (접도 최대 약 ${maxRoad}m ✗${offLim.relaxRoad ? relaxOk ? ` — 구청장 지정·공고 구역이면 ${offLim.relaxRoad}m까지 완화 가능` : "" : ""})`) : " (접도 폭 확인)"}` : "",
-      offLim.maxFloorArea ? `업무시설 바닥면적 합계 ${fmt(offLim.maxFloorArea)}㎡ ${offLim.exclusive ? "미만" : "이하"} → 오피스텔 연면적 상한` : "",
+      offLim.minRoad ? `① 너비 ${offLim.minRoad}m 이상 도로에 접할 것 → ${roadNow ? `${roadNow} ${roadOk ? "충족 ✓" : `미달 ✗${offLim.relaxRoad && relaxOk ? ` (구청장이 지정·공고한 구역이면 ${offLim.relaxRoad}m까지 완화)` : ""}`}` : "접한 도로 폭 확인 필요"}` : "",
+      offLim.maxFloorArea ? `${offLim.minRoad ? "②" : "①"} 오피스텔(업무시설) 면적 합계 ${fmt(offLim.maxFloorArea)}㎡ ${offLim.exclusive ? "미만" : "이하"}일 것 → 넘으면 오피스텔로 못 지음` : "",
     ].filter(Boolean);
-    offCondLine = `· 오피스텔(업무시설): ${offFinal === "prohibited" ? "불가" : "조건부"} — ${parts.join(" + ")} (${useAnnex!.title} ${art})`;
+    offCondLine = `· 오피스텔(업무시설): ${offFinal === "prohibited" ? "불가" : "조건부"} — ${parts.join(" / ")} (${useAnnex!.title} ${art})`;
   }
   const annexVerdict = aptBase || offFinal ? { useApartment: aptBase ?? undefined, useUrban: aptBase ?? undefined, useOfficetel: offFinal,
     ...(offLim?.minRoad ? { officetelMinRoad: offLim.minRoad } : {}), ...(offLim?.maxFloorArea && offFinal !== "prohibited" ? { officetelMaxFloorArea: offLim.maxFloorArea } : {}) } : null;
@@ -879,11 +881,14 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
         const cp = cur.params as Record<string, unknown>;
         const mixLine = stricter.length && (params.useApartment === "conditional" || params.useUrban === "conditional")
           ? `· 주거복합 조건 (조례 — ${zoneName || "용도지역"} 건축제한): 주거 외 용도 연면적 ${cp.nonResidentialMinRatio ?? 10}% 이상 (오피스텔은 주거 외 용도로 안 침) · 주거 부분 용적률 ${cp.residentialFarCap ?? 400}% 이하${cp.residentialFarCapRelaxed ? `, 임대주택 추가 시 ${cp.residentialFarCapRelaxed}%` : ""}`
-          : stricter.length ? `· 조례(용도지역 건축제한) 추가 제한: ${stricter.join("·")}` : "";
-        const offLine = stricter.includes("오피스텔") ? (cur.content.split("\n").find((l) => /오피스텔/.test(l)) ?? "").replace(/^·\s*/, "· 조례 — ") : "";
+          : "";
+        const offLine = stricter.includes("오피스텔") ? (cur.content.split("\n").find((l) => /오피스텔/.test(l)) ?? "") : "";
+        // 오피스텔은 아래 조건 줄이 설명하므로 '추가 제한' 목록에서는 뺀다
+        const others = stricter.filter((x) => !(x === "오피스텔" && offLine));
+        const extraLine = !mixLine && others.length ? `· 조례(용도지역 건축제한) 추가 제한: ${others.join("·")}` : "";
         const rest = (patch.content ?? "").split("\n").slice(1);
         merged = { ...patch, params,
-          content: stricter.length ? [head, mixLine, offLine, ...rest].filter(Boolean).join("\n") : patch.content,
+          content: stricter.length ? [head, mixLine, extraLine, offLine, ...rest].filter(Boolean).join("\n") : patch.content,
           law: stricter.length ? `${patch.law} + ${cur.law}` : patch.law,
           sources: [...(patch.sources ?? []), ...(stricter.length ? cur.sources : [])] };
       }
