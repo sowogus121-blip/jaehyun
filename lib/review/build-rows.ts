@@ -14,6 +14,7 @@ import { ORDINANCE_TOPICS, NATIONAL_ARTICLES, lhCriterionRow } from "./collect-t
 import { classifyDesignations, NEW_TOWN_HINT } from "./special-zones";
 import { seoulPlanRows } from "./seoul-plan-rows";
 import { officetelAnnexLimits, roadSideMinWidth } from "./officetel-limits";
+import { frontageLines } from "./frontage";
 import { keyIssuesRow } from "./key-issues";
 import { assessLhExclusion, VERDICT_LABEL, type ExclusionVerdict } from "./lh-exclusions";
 import { nearestAirBase, seoulStreetHeight, airDefenseLimit, flightSafetyLimit, parseAirDefenseAmsl, parseFlightSafety, type HeightLimit } from "./height-limits";
@@ -65,6 +66,7 @@ export const ROW_ORDER: Array<{ id: string; group: string; sub?: string; section
   { id: "lh.scale", group: "LH 공고", sub: "최소 호수·평면", section: "lh" },
   { id: "lh.community", group: "LH 공고", sub: "커뮤니티·관리", section: "lh" },
   { id: "lh.exclusions", group: "LH 공고", sub: "매입제외 대조", section: "lh" },
+  { id: "lh.key", group: "LH 공고", sub: "공고 전문 핵심조항", section: "lh" },
 ];
 
 const fmt = (n: number) => n.toLocaleString("ko-KR", { maximumFractionDigits: 2 });
@@ -184,13 +186,15 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
   const designatedRoads = (facts?.designations ?? []).filter((d) => /^(광로|대로|중로|소로)\s*\d\s*류/.test(d.name))
     .map((d) => ({ name: d.name.replace(/\(.*$/, "").trim(), widthText: (d.name.match(/\(([^)]*m[^)]*)\)/)?.[1] ?? "") + (d.conflict ? ` · ${d.conflict}` : ""), minWidth: Number(d.name.match(/폭\s*(\d+)/)?.[1] ?? NaN) || null, source: "토지이용계획 도시계획시설(도로)" }));
   const allRoads = [...designatedRoads, ...(facts?.roads ?? []).filter((r) => !/규모 미표기|도로폭 미표기/.test(r.widthText) && !designatedRoads.some((d) => compact(r.name).startsWith(compact(d.name))))];
-  if (facts && (allRoads.length || land?.roadSide)) {
+  const front = facts?.frontage ?? null;
+  if (facts && (allRoads.length || land?.roadSide || front)) {
     const minWidth = Math.min(...allRoads.map((r) => r.minWidth ?? Infinity));
     put({
       id: "site.road",
-      content: [land?.roadSide ? `· 도로접면: ${land.roadSide}` : "", ...allRoads.map((r) => `· ${r.name} (${r.widthText})`), ...(facts.roads ?? []).filter((r) => /도로폭 미표기/.test(r.widthText)).slice(0, 3).map((r) => `· 주변 도로명: ${r.name} (지적도상 접도 여부 별도)`)].filter(Boolean).join("\n"),
+      params: front ? { frontageRoadLength: front.roadLength, ...(front.maxRoadWidth ? { frontageMaxRoadWidth: front.maxRoadWidth } : {}) } : undefined,
+      content: [...(front ? frontageLines(front) : []), land?.roadSide ? `· 도로접면: ${land.roadSide}` : "", ...allRoads.map((r) => `· ${r.name} (${r.widthText})`), ...(facts.roads ?? []).filter((r) => /도로폭 미표기/.test(r.widthText)).slice(0, 3).map((r) => `· 주변 도로명: ${r.name} (지적도상 접도 여부 별도)`)].filter(Boolean).join("\n"),
       law: "건축법 제44조(대지와 도로의 관계)·제46조(건축선의 지정)",
-      note: [Number.isFinite(minWidth) && minWidth < 4 ? "폭 4m 미만 도로 포함: 건축선 후퇴 검토" : "", "인접 여부·건축선·차량 진출입은 지적도 대조", land?.terrainShape ? `지형 ${land.terrainShape}·${land.terrainHeight ?? ""}` : ""].filter(Boolean).join(" · "),
+      note: [Number.isFinite(minWidth) && minWidth < 4 ? "폭 4m 미만 도로 포함: 건축선 후퇴 검토" : "", front ? "지적 접도는 연속지적도 경계 대조(도로 폭은 도로 지목 필지 폭 추정 ±1m) · 실제 포장폭·현황도로는 현장 확인" : "인접 여부·건축선·차량 진출입은 지적도 대조", land?.terrainShape ? `지형 ${land.terrainShape}·${land.terrainHeight ?? ""}` : ""].filter(Boolean).join(" · "),
       status: "verified",
       sources: [{ title: allRoads[0]?.source ?? "VWorld 토지특성정보", url: "https://www.vworld.kr", kind: "api" }],
     });
@@ -365,7 +369,9 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
     : useAnnex ? (offHitStrict.length ? (annexBan ? "conditional" : "conditional") : (offBase ?? undefined)) : offBase ?? undefined;
   // 조례 별표의 오피스텔 조건(접도 폭·업무시설 바닥면적 합계) 판독 → 접도 폭 대조
   const offLim = useAnnex && !commercial && offVerdict === "conditional" ? officetelAnnexLimits(useAnnex.text) : null;
-  const roadWidths = [...allRoads.map((r) => r.minWidth ?? NaN), roadSideMinWidth(land?.roadSide) ?? NaN].filter((v) => Number.isFinite(v));
+  const roadWidths = front?.roadEdges.length
+    ? front.roadEdges.map((e) => e.roadWidth ?? NaN).filter((v) => Number.isFinite(v))
+    : [...allRoads.map((r) => r.minWidth ?? NaN), roadSideMinWidth(land?.roadSide) ?? NaN].filter((v) => Number.isFinite(v));
   const maxRoad = roadWidths.length ? Math.max(...roadWidths) : null;
   let offFinal: V | undefined = offVerdict;
   let offCondLine = "";
@@ -787,6 +793,25 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
     status: notice ? (notice.isCurrent ? "verified" : "candidate") : lh ? "missing" : "candidate",
     sources: noticeSource ? [noticeSource, ...(notice?.guideUrl ? [{ title: "설계·시공 가이드라인 첨부", url: notice.guideUrl, kind: "lh" as const }] : [])] : [],
   });
+  // 공고 전문 핵심조항(근생·사전컨설팅·혼합·접수) + 접수 마감까지 남은 날
+  if (notice && lh) {
+    const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
+    const close = notice.closesAt.replace(/\./g, "-");
+    const dday = Math.round((Date.parse(close) - Date.parse(today)) / 86_400_000);
+    const kc = notice.keyClauses ?? [];
+    put({
+      id: "lh.key",
+      content: [
+        `· 접수 마감 ${notice.closesAt} — ${dday > 0 ? `D-${dday}` : dday === 0 ? "오늘 마감" : `마감됨 (다음 공고 대기)`}`,
+        ...kc.map((c) => `· ${c.topic}: ${c.text.slice(0, 220)}${c.page ? ` (p.${c.page})` : ""}`),
+      ].join("\n"),
+      law: notice.title,
+      note: kc.length ? "공고문 PDF 전문에서 자동 검색한 원문 (주차·평면 수치와 별도)" : "공고문 전문에서 핵심조항을 찾지 못함 — 공고문 직접 확인",
+      status: kc.length ? (notice.isCurrent ? "verified" : "candidate") : "candidate",
+      params: { lhCloseDday: dday },
+      sources: noticeSource ? [{ ...noticeSource, excerpt: kc.map((c) => c.text).join("\n"), verbatim: true, highlights: kc.map((c) => c.text.slice(0, 80)) }] : [],
+    });
+  }
   // 검증 규칙이 없으면 공고문 추출 문구에서 해당 행에 맞는 문장을 골라 내용으로 쓴다.
   const noticeLines = (rowId: string) => {
     const qs = (notice?.extractedCriteria ?? []).filter((c) => lhCriterionRow(c.quote) === rowId);

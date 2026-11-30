@@ -35,6 +35,16 @@ export function keyIssuesRow(rows: Map<string, ReviewRow>): ReviewRow | null {
     items.push(`오피스텔 조건부${line ? ` — ${line.replace(/^·\s*(조례 — )?/, "").replace(/\*\*/g, "").slice(0, 200)}` : " (용도지역 조례 조건 확인)"} [→ 건축행위 가능 여부]`); cite("plan.use");
   }
 
+  // 1-1. LH 공고 전문 핵심조항: 접수 마감·근생·사전컨설팅·혼합
+  const lk = get("lh.key");
+  if (lk) {
+    const d = p.lhCloseDday;
+    if (typeof d === "number" && d <= 14) { items.push(`LH 공고 접수 ${d < 0 ? "마감됨 → 다음 공고 기준으로 재검토" : d === 0 ? "오늘 마감" : `마감 D-${d}`} [→ LH 공고 전문 핵심조항]`); cite("lh.key"); }
+    const line = (topic: string) => lk.content.split("\n").find((l) => l.startsWith(`· ${topic}:`))?.replace(`· ${topic}: `, "");
+    const gs = line("근린생활시설"); if (gs) { items.push(`LH 근생: ${gs.slice(0, 160)} → 근생 없는 계획 우선 [→ LH 공고 전문 핵심조항]`); cite("lh.key"); }
+    const pc = line("사전컨설팅"); if (pc) { items.push(`LH 사전컨설팅: ${pc.slice(0, 120)} [→ LH 공고 전문 핵심조항]`); cite("lh.key"); }
+  }
+
   // 2. 지구단위계획 도생 주차조건 ↔ LH 0.3대 특례 충돌
   if (p.urbanParkingUseCondition) {
     const t = (p.parkingUrbanTiers ?? []).map((x) => `전용 ${x.maxArea}㎡ 이하 ${x.ratio}대`).join(" · ");
@@ -73,7 +83,21 @@ export function keyIssuesRow(rows: Map<string, ReviewRow>): ReviewRow | null {
 
   // 7. 건축선·차량출입
   const ln = get("plan.lines");
-  if (ln && /차량출입불허|직접 차량출입 불허/.test(ln.content)) { items.push("차량출입불허구간 있음 → 주차 진출입은 이면도로, 경사로 시작점은 건축선 후퇴부분 밖 [→ 건축한계선·차량출입]"); cite("plan.lines"); }
+  // 지적 대조 접도 + 차량출입불허 길이로 실제 진출입 가능한 변을 판정 (이면도로가 있다고 가정하지 않는다)
+  const rd = get("site.road");
+  const roadLen = p.frontageRoadLength;
+  const noVeh = Number(ln?.content.match(/차량출입불허구간\s*—\s*대지 경계 약\s*(\d+)m/)?.[1] ?? 0);
+  const frontLine = (rd?.content ?? "").split("\n").find((l) => l.startsWith("· 지적 접도:"));
+  if (frontLine && /닿는 경계 없음/.test(frontLine)) { items.push("접도 없음(지적상 도로 지목 필지에 닿지 않음) → 건축법 제44조 접도(2m) 요건 미충족 가능 · 진입로(통로·사도) 확보 전 건축 불가 [→ 접도 조건]"); cite("site.road"); }
+  else if (typeof roadLen === "number" && roadLen > 0) {
+    const sides = frontLine ? frontLine.replace("· 지적 접도: ", "") : "";
+    const open = noVeh > 0 ? Math.max(0, Math.round(roadLen - noVeh)) : roadLen;
+    if (noVeh > 0 && open < 6) { items.push(`도로에 닿은 경계(${Math.round(roadLen)}m)가 거의 전부 차량출입불허 → 차량 진입로 없음 · 공동개발·공동주차출입구 지정 또는 계획 변경 필요 (${sides}) [→ 건축한계선·차량출입]`); cite("plan.lines"); }
+    else {
+      const oneSide = (frontLine?.match(/측 /g) ?? []).length === 1;
+      items.push(`차량 출입: ${sides}${noVeh > 0 ? ` · 차량출입불허 ${noVeh}m 제외 약 ${open}m 구간만` : ""}${oneSide ? " · 도로에 닿은 면이 하나뿐 → 주차 출입구는 이 면에만 (간선도로면 구청 교통 협의)" : ""} [→ 접도 조건]`); cite("site.road");
+    }
+  } else if (ln && /차량출입불허|직접 차량출입 불허/.test(ln.content)) { items.push("차량출입불허구간 있음 → 지적도로 다른 접도 변이 있는지 확인 후 진출입 위치 결정, 경사로 시작점은 건축선 후퇴부분 밖 [→ 건축한계선·차량출입]"); cite("plan.lines"); }
 
   // 8. 일괄고시 미대조
   const bg = get("plan.gosi-bulk");

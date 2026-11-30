@@ -1,6 +1,7 @@
 /** Official LH housing-purchase board. No third-party search index, no invented legal approvals. */
 import { parseUploadedDocument } from "./document-parser";
 import { extractLhExclusions, type LhExclusion } from "../review/lh-exclusions";
+import { extractLhKeyClauses, type LhKeyClause } from "../review/lh-key-clauses";
 export interface LhNotice {
   id: string;
   title: string;
@@ -18,6 +19,8 @@ export interface LhNotice {
   textAnalysisStatus?: "verified-original"|"text-extracted"|"not-extracted";
   /** 공고문 '매입 제외 대상' 항목 전체 (원문 번호·문구) */
   exclusions?: LhExclusion[];
+  /** 공고문 전문에서 찾은 근생·사전컨설팅·혼합·접수 조항 (원문) */
+  keyClauses?: LhKeyClause[];
 }
 export interface LhVerifiedNoticeRules {
   excerptSource: string;
@@ -131,8 +134,8 @@ async function getHtml(url:string,timeout=7500,body?:URLSearchParams):Promise<st
   return html.slice(0,500_000);
 }
 /** Read up to 7 MB of an *exactly* LH-hosted PDF; raw extracted clauses are NEVER application-approved. */
-async function extractUnverifiedLhPdfClauses(pdfUrl:string):Promise<{criteria:NonNullable<LhNotice["extractedCriteria"]>;exclusions:LhExclusion[]}> {
-  const none={criteria:[],exclusions:[]};
+async function extractUnverifiedLhPdfClauses(pdfUrl:string):Promise<{criteria:NonNullable<LhNotice["extractedCriteria"]>;exclusions:LhExclusion[];keyClauses:LhKeyClause[]}> {
+  const none={criteria:[],exclusions:[],keyClauses:[]};
   if(!/^https:\/\/apply\.lh\.or\.kr\/lhapply\/lhFile\.do\?fileid=\d+$/.test(pdfUrl))return none;
   const res=await fetch(pdfUrl,{
     cache:"no-store",redirect:"error",signal:AbortSignal.timeout(9000),
@@ -157,6 +160,7 @@ async function extractUnverifiedLhPdfClauses(pdfUrl:string):Promise<{criteria:No
   const doc=new File([bytes],"latest-lh-regional-notice.pdf",{type:"application/pdf"});
   const analysis=await parseUploadedDocument(doc,{keepText:true});
   const exclusions=extractLhExclusions(analysis.text??"");
+  const keyClauses=extractLhKeyClauses(analysis.text??"");
   // Parking and mechanical standards occur late in many 2026 PDFs. Never
   // truncate to the first 14 generic clauses (mostly type/size conditions).
   const ranked=analysis.candidates.filter(c=>/매입약정|전용|주차|기계식|청년|신혼|의무|완화|커뮤니티|용적률|건폐율|주택/.test(c.quote));
@@ -165,7 +169,7 @@ async function extractUnverifiedLhPdfClauses(pdfUrl:string):Promise<{criteria:No
   const plan=ranked.filter(c=>/전용\s*(면적\s*)?\d|\d+\s*(호|세대)\s*이상|\d\s*룸|방\s*\d/.test(c.quote)&&!/주차|기계식/.test(c.quote)).slice(0,12);
   const comm=ranked.filter(c=>/커뮤니티|관리사무소|경비실/.test(c.quote)).slice(0,6);
   const picked=[...new Set([...ranked.slice(0,45),...plan,...comm])];
-  return {criteria:picked.slice(0,65).map(c=>({topic:c.topic,quote:c.quote,value:c.value,unit:c.unit,page:c.page,verified:false as const})),exclusions};
+  return {criteria:picked.slice(0,65).map(c=>({topic:c.topic,quote:c.quote,value:c.value,unit:c.unit,page:c.page,verified:false as const})),exclusions,keyClauses};
 }
 
 export async function findLatestLhPurchaseNotice(district:string,regionContext=""):Promise<LhNotice|null> {
@@ -207,10 +211,12 @@ export async function findLatestLhPurchaseNotice(district:string,regionContext="
   let textAnalysisStatus: NonNullable<LhNotice["textAnalysisStatus"]> = identified ? "verified-original" : "not-extracted";
   let automaticPdfWarning: string | null = null;
   let exclusions: LhExclusion[] = [];
+  let keyClauses: LhKeyClause[] = [];
   if(attachments.pdfUrl){
     try {
       const got=await extractUnverifiedLhPdfClauses(attachments.pdfUrl);
       exclusions=got.exclusions;
+      keyClauses=got.keyClauses;
       if(!identified){
         extractedCriteria=got.criteria;
         if(extractedCriteria.length>0)textAnalysisStatus="text-extracted";
@@ -225,7 +231,7 @@ export async function findLatestLhPurchaseNotice(district:string,regionContext="
     pdfUrl:attachments.pdfUrl,guideUrl:attachments.guideUrl,
     publishedAt:entry.publishedAt,closesAt:entry.closesAt,
     matchedDistrict:district,official:true,isCurrent:entry.publishedAt<=today&&entry.closesAt>=today,
-    rules:identified?verifiedFourth:null, extractedCriteria, textAnalysisStatus, exclusions,
+    rules:identified?verifiedFourth:null, extractedCriteria, textAnalysisStatus, exclusions, keyClauses,
     warnings:identified?["면적·세대규모의 일반 공고기준과 입지·주차 특례는 별도 조건을 구분해 적용합니다.","역세권 500m, 인허가 가능 용도, 규제지역 및 LH 매입 여부는 해당 필지에 대해 아직 검증되지 않았습니다."]:
       [...(matchedByRegion?["서울지역 공식 공고를 지역명으로 찾았으나 해당 자치구의 실제 공고 대상 여부는 공고문에서 확인해야 합니다."]:[]),
       "해당 지역 공고에서 발췌한 문구는 검토 후보이며 적용요건을 검증하기 전 숫자를 계산에 확정 적용하지 않습니다.",...(automaticPdfWarning?[automaticPdfWarning]:[])],
