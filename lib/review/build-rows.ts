@@ -835,9 +835,10 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
         const mixLine = stricter.length && (params.useApartment === "conditional" || params.useUrban === "conditional")
           ? `· 주거복합 조건 (조례 — ${zoneName || "용도지역"} 건축제한): 주거 외 용도 연면적 ${cp.nonResidentialMinRatio ?? 10}% 이상 (오피스텔은 주거 외 용도로 안 침) · 주거 부분 용적률 ${cp.residentialFarCap ?? 400}% 이하${cp.residentialFarCapRelaxed ? `, 임대주택 추가 시 ${cp.residentialFarCapRelaxed}%` : ""}`
           : stricter.length ? `· 조례(용도지역 건축제한) 추가 제한: ${stricter.join("·")}` : "";
+        const offLine = stricter.includes("오피스텔") ? (cur.content.split("\n").find((l) => /오피스텔/.test(l)) ?? "").replace(/^·\s*/, "· 조례 — ") : "";
         const rest = (patch.content ?? "").split("\n").slice(1);
         merged = { ...patch, params,
-          content: stricter.length ? [head, mixLine, ...rest].filter(Boolean).join("\n") : patch.content,
+          content: stricter.length ? [head, mixLine, offLine, ...rest].filter(Boolean).join("\n") : patch.content,
           law: stricter.length ? `${patch.law} + ${cur.law}` : patch.law,
           sources: [...(patch.sources ?? []), ...(stricter.length ? cur.sources : [])] };
       }

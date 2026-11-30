@@ -23,6 +23,10 @@ export function keyIssuesRow(rows: Map<string, ReviewRow>): ReviewRow | null {
     items.push(`공동주택 ${V(p.useApartment)} · 도시형생활주택 ${V(p.useUrban)} [→ 건축행위 가능 여부]`); cite("plan.use");
   }
   if (p.useOfficetel === "prohibited") { items.push("오피스텔 불가 (불허용도) [→ 건축행위 가능 여부]"); cite("plan.use"); }
+  else if (p.useOfficetel === "conditional") {
+    const line = (get("plan.use")?.content ?? "").split("\n").find((l) => /오피스텔/.test(l) && /조례|바닥면적|도로/.test(l));
+    items.push(`오피스텔 조건부${line ? ` — ${line.replace(/^·\s*(조례 — )?/, "").replace(/\*\*/g, "").slice(0, 200)}` : " (용도지역 조례 조건 확인)"} [→ 건축행위 가능 여부]`); cite("plan.use");
+  }
 
   // 2. 지구단위계획 도생 주차조건 ↔ LH 0.3대 특례 충돌
   if (p.urbanParkingUseCondition) {
