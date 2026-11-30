@@ -89,6 +89,8 @@ export interface RuleParams {
   useApartment?: UseVerdict;
   useUrban?: UseVerdict;
   useOfficetel?: UseVerdict;
+  officetelMinRoad?: number;     // 조례: 오피스텔 접도 최소 도로 폭(m)
+  officetelMaxFloorArea?: number; // 조례: 업무시설(오피스텔) 바닥면적 합계 한도(㎡, 미만)
   mechApartment?: UseVerdict;   // 지자체 조례상 기계식 설치 가능 여부
   mechUrban?: UseVerdict;
   mechOfficetel?: UseVerdict;

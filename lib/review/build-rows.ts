@@ -13,6 +13,7 @@ import { assessParcelAssembly } from "../parcel-assembly";
 import { ORDINANCE_TOPICS, NATIONAL_ARTICLES, lhCriterionRow } from "./collect-topics";
 import { classifyDesignations, NEW_TOWN_HINT } from "./special-zones";
 import { seoulPlanRows } from "./seoul-plan-rows";
+import { officetelAnnexLimits, roadSideMinWidth } from "./officetel-limits";
 import { keyIssuesRow } from "./key-issues";
 import { assessLhExclusion, VERDICT_LABEL, type ExclusionVerdict } from "./lh-exclusions";
 import { nearestAirBase, seoulStreetHeight, airDefenseLimit, flightSafetyLimit, parseAirDefenseAmsl, parseFlightSafety, type HeightLimit } from "./height-limits";
@@ -362,7 +363,25 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
   const offHitStrict = useAnnex && !commercial ? annexHit(/오피스텔/) : offHit;
   const offVerdict: V | undefined = offBase === "allowed" ? "allowed"
     : useAnnex ? (offHitStrict.length ? (annexBan ? "conditional" : "conditional") : (offBase ?? undefined)) : offBase ?? undefined;
-  const annexVerdict = aptBase || offVerdict ? { useApartment: aptBase ?? undefined, useUrban: aptBase ?? undefined, useOfficetel: offVerdict } : null;
+  // 조례 별표의 오피스텔 조건(접도 폭·업무시설 바닥면적 합계) 판독 → 접도 폭 대조
+  const offLim = useAnnex && !commercial && offVerdict === "conditional" ? officetelAnnexLimits(useAnnex.text) : null;
+  const roadWidths = [...allRoads.map((r) => r.minWidth ?? NaN), roadSideMinWidth(land?.roadSide) ?? NaN].filter((v) => Number.isFinite(v));
+  const maxRoad = roadWidths.length ? Math.max(...roadWidths) : null;
+  let offFinal: V | undefined = offVerdict;
+  let offCondLine = "";
+  if (offLim) {
+    const art = useAnnex!.article.split(" · ")[0];
+    const roadOk = offLim.minRoad && maxRoad !== null ? maxRoad >= offLim.minRoad : null;
+    const relaxOk = offLim.relaxRoad && maxRoad !== null ? maxRoad >= offLim.relaxRoad : null;
+    if (roadOk === false && !relaxOk) offFinal = "prohibited";
+    const parts = [
+      offLim.minRoad ? `너비 ${offLim.minRoad}m 이상 도로에 접한 대지${maxRoad !== null ? (roadOk ? ` (접도 ${maxRoad}m 이상 ✓)` : ` (접도 최대 약 ${maxRoad}m ✗${offLim.relaxRoad ? relaxOk ? ` — 구청장 지정·공고 구역이면 ${offLim.relaxRoad}m까지 완화 가능` : "" : ""})`) : " (접도 폭 확인)"}` : "",
+      offLim.maxFloorArea ? `업무시설 바닥면적 합계 ${fmt(offLim.maxFloorArea)}㎡ ${offLim.exclusive ? "미만" : "이하"} → 오피스텔 연면적 상한` : "",
+    ].filter(Boolean);
+    offCondLine = `· 오피스텔(업무시설): ${offFinal === "prohibited" ? "불가" : "조건부"} — ${parts.join(" + ")} (${useAnnex!.title} ${art})`;
+  }
+  const annexVerdict = aptBase || offFinal ? { useApartment: aptBase ?? undefined, useUrban: aptBase ?? undefined, useOfficetel: offFinal,
+    ...(offLim?.minRoad ? { officetelMinRoad: offLim.minRoad } : {}), ...(offLim?.maxFloorArea && offFinal !== "prohibited" ? { officetelMaxFloorArea: offLim.maxFloorArea } : {}) } : null;
   const aptLimit = useAnnex ? annexHit(/(층수|층\s*이하|아파트를\s*제외|아파트\s*제외)/) : [];
   if (!commercial && aptBase) { aptHit.length = 0; aptHit.push(aptBase === "allowed" ? `국토계획법 시행령 별표: ${zoneName} 건축할 수 있는 건축물에 공동주택 포함${aptLimit[0] ? ` · 조례 단서: ${aptLimit[0].slice(0, 120)}` : ""}`
     : aptBase === "conditional" ? `국토계획법 시행령 별표: ${zoneName}은 공동주택 중 일부(아파트 제외·층수 제한 등)만 허용${aptLimit[0] ? ` · 조례: ${aptLimit[0].slice(0, 120)}` : ""}`
@@ -377,7 +396,7 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
       annexBan && aptHit[0] && /복합된\s*것은\s*제외/.test(aptHit[0])
         ? `· 공동주택·도시형생활주택만으로 짓는 건물: 불가\n· 주거복합(공동주택 + 주거 외 용도)으로 지으면 가능 — ${useAnnex!.article.split(" · ")[0]}: ${aptHit[0].slice(0, 140)}`
         : `· 공동주택·도시형생활주택: ${annexVerdict.useApartment === "allowed" ? "허용" : annexVerdict.useApartment === "conditional" ? "조건부" : annexVerdict.useApartment === "prohibited" ? "불가" : "확인 필요"}${aptHit[0] ? ` — ${aptHit[0].slice(0, 160)}` : ""}`,
-      `· 오피스텔(업무시설): ${annexVerdict.useOfficetel === "allowed" ? "허용" : annexVerdict.useOfficetel === "conditional" ? "조건부(바닥면적·층수 제한 확인)" : annexVerdict.useOfficetel === "prohibited" ? "불가" : "확인 필요"}${offHitStrict[0] ? ` — ${offHitStrict[0].slice(0, 120)}` : ""}`,
+      offCondLine || `· 오피스텔(업무시설): ${annexVerdict.useOfficetel === "allowed" ? "허용" : annexVerdict.useOfficetel === "conditional" ? "조건부(바닥면적·층수 제한 확인)" : annexVerdict.useOfficetel === "prohibited" ? "불가" : "확인 필요"}${offHitStrict[0] ? ` — ${offHitStrict[0].slice(0, 120)}` : ""}`,
     ].join("\n") : zone
       ? uses.map((u) => `· ${USE_SHORT[u]}: ${zone.zone} 건축제한 별표에서 허용 여부 확인`).join("\n")
       : "용도지역 확정 후 계획 용도별 허용 여부 확인",
