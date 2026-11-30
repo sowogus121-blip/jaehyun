@@ -188,7 +188,7 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
     const minWidth = Math.min(...allRoads.map((r) => r.minWidth ?? Infinity));
     put({
       id: "site.road",
-      content: [land?.roadSide ? `· 도로접면: ${land.roadSide}` : "", ...allRoads.map((r) => `· ${r.name} (${r.widthText})`), ...(facts.roads ?? []).filter((r) => /도로폭 미표기/.test(r.widthText)).slice(0, 3).map((r) => `· 인접 도로명: ${r.name}`)].filter(Boolean).join("\n"),
+      content: [land?.roadSide ? `· 도로접면: ${land.roadSide}` : "", ...allRoads.map((r) => `· ${r.name} (${r.widthText})`), ...(facts.roads ?? []).filter((r) => /도로폭 미표기/.test(r.widthText)).slice(0, 3).map((r) => `· 주변 도로명: ${r.name} (지적도상 접도 여부 별도)`)].filter(Boolean).join("\n"),
       law: "건축법 제44조(대지와 도로의 관계)·제46조(건축선의 지정)",
       note: [Number.isFinite(minWidth) && minWidth < 4 ? "폭 4m 미만 도로 포함: 건축선 후퇴 검토" : "", "인접 여부·건축선·차량 진출입은 지적도 대조", land?.terrainShape ? `지형 ${land.terrainShape}·${land.terrainHeight ?? ""}` : ""].filter(Boolean).join(" · "),
       status: "verified",
@@ -745,7 +745,8 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
     sources: [lawRef(review, LAW.publicHousingDecree, "제37조"), ...(noticeSource ? [{ ...noticeSource, page: [...new Set((notice?.extractedCriteria ?? []).filter((c) => /0[.]3\s*대/.test(c.quote) && c.page).map((c) => c.page!))] }] : []), ...plannedSources],
   });
   // 검증 규칙이 없으면 공고문 PDF 추출 문구에서 기계식 허용요건·비율을 직접 읽는다.
-  const mechQuotes = (notice?.extractedCriteria ?? []).map((c) => c.quote).filter((q) => /기계식/.test(q));
+  // 대상요건 (3) 주택유형 항목은 '기계식' 단어 없이 다음 줄로 넘어가는 경우가 있어 함께 넘긴다
+  const mechQuotes = (notice?.extractedCriteria ?? []).map((c) => c.quote).filter((q) => /기계식/.test(q) || /\(3\)\s*주거용\s*오피스텔\s*또는\s*도시형/.test(q));
   const mech = !rules && mechQuotes.length ? extractLhMechRule(mechQuotes) : null;
   // LH 기계식 허용요건에 '역세권 500m'가 있으면 입지 판정 결과로 바로 가른다(3가지 요건 모두 충족해야 허용).
   const mechNeedsTransit = !!mech?.requirement && /역세권|500\s*m/.test(mech.requirement);
