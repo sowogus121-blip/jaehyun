@@ -23,6 +23,7 @@ export interface SeoulPlanLot {
   restrictDate?: string | null;   // 획지 결정내용 도형 갱신일 (RESTRICT_N의 날짜)
   lines?: SeoulLotLines | null;   // 대지 경계에 걸친 건축한계선·지정선·벽면선·차량출입불허구간
   recentBulkGosi?: Array<{ no: string; date: string; title: string }>; // 큐레이션 목록에 없는 최근 서울시 일괄고시
+  planRules?: SeoulPlanTextRules | null; // 결정고시문 시행지침의 임대주택·한시 용적률 완화 규칙
   portalUrl: string;
 }
 
@@ -176,4 +177,57 @@ export async function queryRecentSeoulBulkGosi(known: string[], since: string): 
     } catch { /* 목록 조회 실패는 무시 */ }
   }
   return [...out.values()];
+}
+
+/** 결정고시문(시행지침 포함)에서 읽는 용적률 완화 규칙 */
+export interface SeoulPlanTextRules {
+  /** "임대주택: 허용용적률 + 조례용적률 X 0.2 이내" — 임대의무기간별 조례용적률 대비 가산율(%) */
+  rentRates: Array<{ years: number; pct: number }>;
+  /** 도시계획조례 제51조제2항제9호(소규모 건축물 한시 완화): +N%p 이내 */
+  tempPlus: number | null;
+  tempUntil: string | null;
+  source: { title: string; url: string; noticeCode: string } | null;
+}
+
+export function parsePlanTextRules(text: string): Omit<SeoulPlanTextRules, "source"> {
+  const t = text.replace(/\s+/g, " ");
+  const rentRates: SeoulPlanTextRules["rentRates"] = [];
+  if (/허용\s*용적률\s*\+\s*조례\s*용적률\s*[Xx×]\s*0?\.\d+/.test(t)) {
+    for (const m of t.matchAll(/임대의무기간\s*(\d+)\s*년\s*이상\s*(\d+(?:\.\d+)?)\s*%/g)) {
+      const years = Number(m[1]), pct = Number(m[2]);
+      if (!rentRates.some((r) => r.years === years)) rentRates.push({ years, pct });
+    }
+    if (!rentRates.length) { const m = t.match(/조례\s*용적률\s*[Xx×]\s*(0?\.\d+)/); if (m) rentRates.push({ years: 0, pct: Number(m[1]) * 100 }); }
+    rentRates.sort((a, b) => b.pct - a.pct);
+  }
+  const tm = t.match(/제\s*51\s*조\s*제\s*2\s*항\s*제\s*9\s*호[^+]{0,80}\+\s*(\d+)\s*%\s*p/);
+  const until = t.match(/한시적\s*완화\s*[:：]?\s*[‘'’]?(\d{2,4})\.\s*(\d{1,2})\.\s*(\d{1,2})/);
+  return {
+    rentRates,
+    tempPlus: tm ? Number(tm[1]) : null,
+    tempUntil: until ? `${until[1].length === 2 ? "20" + until[1] : until[1]}-${until[2].padStart(2, "0")}-${until[3].padStart(2, "0")}` : null,
+  };
+}
+
+/** 지구단위계획구역 이름으로 서울도시공간포털 결정고시 PDF를 찾아 완화 규칙을 읽는다 (최근 서울시 결정 우선) */
+export async function querySeoulPlanTextRules(zoneName: string, extract: (data: Uint8Array) => Promise<string>): Promise<SeoulPlanTextRules | null> {
+  const kw = zoneName.replace(/지구단위계획(구역)?/g, "").trim();
+  if (kw.length < 2) return null;
+  const r = await timed(`${PORTAL}/ntfc/getNtfcList.json`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ keywordList: [kw], pageNo: 1, pageSize: 20 }) });
+  if (!r.ok) return null;
+  const j = await r.json() as { content?: Array<{ noticeCode?: string; tnNtfcImage?: { aImageName?: string; aImagePath?: string } | null }> };
+  const docs = (j.content ?? []).filter((c) => c.noticeCode && /\.pdf$/i.test(c.tnNtfcImage?.aImageName ?? ""))
+    // 서울시 결정(11000…·서울특별시_제…)이 시행지침 전문을 담고, 구 경미변경 고시는 짧다 → 서울시 결정을 먼저
+    .sort((a, b) => Number(/서울특별시/.test(b.tnNtfcImage!.aImageName!)) - Number(/서울특별시/.test(a.tnNtfcImage!.aImageName!)) || (b.noticeCode! > a.noticeCode! ? 1 : -1));
+  for (const d of docs.slice(0, 2)) {
+    const url = `${PORTAL}/${d.tnNtfcImage!.aImagePath}/${encodeURIComponent(d.tnNtfcImage!.aImageName!)}`;
+    try {
+      const res = await timed(url, {}, 20_000);
+      if (!res.ok) continue;
+      const text = await extract(new Uint8Array(await res.arrayBuffer()));
+      const rules = parsePlanTextRules(text);
+      if (rules.rentRates.length || rules.tempPlus) return { ...rules, source: { title: d.tnNtfcImage!.aImageName!.replace(/\.pdf$/i, ""), url, noticeCode: d.noticeCode! } };
+    } catch { /* 다음 문서 */ }
+  }
+  return null;
 }

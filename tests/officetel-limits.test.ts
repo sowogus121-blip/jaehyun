@@ -61,3 +61,19 @@ describe("LH 기계식 공동주택 제외 (서울 7차 정정공고 문구 조�
     expect(r.maxPercent).toBe(50);
   });
 });
+
+import { parsePlanTextRules } from "../lib/server/seoul-upis";
+describe("지구단위계획 결정고시 시행지침 완화 규칙 판독 (길동역 외 2개 역세권, 서고 제2026-126호)", () => {
+  const text = `- 도시계획조례 제51조제2항제9호에 따라 용적률 완화조건 준수 시 : +50%p이내(한시적 완화 : ‘28.5.18까지)
+  □ 임대의무기간 임대주택 도입 용적률 완화 ● 당해 지구단위계획 상 용적률 결정에도 불구하고 주거지역에서 임대주택 건설 시 「서울특별시 도시계획 조례」제51조 제1항 제1호에 따라 아래 기준을 적용하여 임대주택 을 추가 건설할 수 있다.
+  - 임대주택 : 허용용적률 + 조례용적률 X 0.2 이내 (※ 민간임대주택의 경우 임대의
+  임대의무기간 20년 이상 20%
+  임대의무기간 10년 이상 15%
+  임대의무기간 5년 이상 10%`;
+  it("임대 20/15/10% · 한시 +50%p · 2028-05-18", () => {
+    const r = parsePlanTextRules(text);
+    expect(r.rentRates).toEqual([{ years: 20, pct: 20 }, { years: 10, pct: 15 }, { years: 5, pct: 10 }]);
+    expect(r.tempPlus).toBe(50);
+    expect(r.tempUntil).toBe("2028-05-18");
+  });
+});

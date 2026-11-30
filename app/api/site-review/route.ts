@@ -5,7 +5,7 @@ import { collectOfficialDocuments } from "../../../lib/server/official-document-
 import { collectEumPlanDocuments } from "../../../lib/server/eum-gosi";
 import { checkNearbyFacilities, checkPlannedStations, checkTransit } from "../../../lib/server/transit";
 import { fetchEumDesignationText } from "../../../lib/review/eum-shared";
-import { querySeoulDistrictPlan, querySeoulLotLines, queryRecentSeoulBulkGosi } from "../../../lib/server/seoul-upis";
+import { querySeoulDistrictPlan, querySeoulLotLines, queryRecentSeoulBulkGosi, querySeoulPlanTextRules } from "../../../lib/server/seoul-upis";
 import { KNOWN_BULK_NOS } from "../../../lib/review/seoul-bulk-gosi";
 import { NEW_TOWN_HINT } from "../../../lib/review/special-zones";
 import { findLatestLhPurchaseNotice } from "../../../lib/server/lh-notice";
@@ -332,11 +332,12 @@ export async function POST(request: NextRequest) {
     ? querySeoulDistrictPlan(Number(location.x), Number(location.y))
       .then(async (lot) => {
         if (!lot) return lot;
-        const [lines, recentBulkGosi] = await Promise.all([
+        const [lines, recentBulkGosi, planRules] = await Promise.all([
           parcel?.pnu ? querySeoulLotLines(parcel.pnu).catch(() => null) : Promise.resolve(null),
           queryRecentSeoulBulkGosi(KNOWN_BULK_NOS, "2025-01-01").catch(() => []),
+          lot.zoneName ? querySeoulPlanTextRules(lot.zoneName, async (d) => { const { extractDocumentText } = await import("../../../lib/server/document-parser"); return (await extractDocumentText(d, "pdf", 400_000)).text; }).catch(() => null) : Promise.resolve(null),
         ]);
-        return { ...lot, lines, recentBulkGosi };
+        return { ...lot, lines, recentBulkGosi, planRules };
       })
       .catch((e) => { errors.push("서울도시공간포털 지구단위계획 조회 실패: " + (e instanceof Error ? e.message : "")); return null; })
     : Promise.resolve(null);
