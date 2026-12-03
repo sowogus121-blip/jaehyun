@@ -60,7 +60,7 @@ export function OutputView({ project, notify }: { project: Project; notify: (msg
       <div className="output-actions">
         <button className="btn primary" disabled={busy !== null} onClick={() => excel("legal")}>{busy === "legal" ? "생성 중…" : "엑셀 법규검토표"}</button>
         <button className="btn primary" disabled={busy !== null} onClick={() => excel("summary")}>{busy === "summary" ? "생성 중…" : "엑셀 건축개요표"}</button>
-        <button className="btn primary" disabled={busy !== null} onClick={detailed} title="실무 개요표 양식 (설계개요·층별/용도별 면적·타입별 면적·전체사업 면적개요) · 대안별 시트">{busy === "detailed" ? "생성 중…" : "엑셀 상세 개요표"}</button>
+        <button className="btn primary" disabled={busy !== null} onClick={detailed} title="실무 개요표 양식(설계개요·층별/용도별 면적·타입별 면적·전체사업 면적개요) · 대안별 시트 · 산식 포함: 시트 오른쪽 노란 칸(근생·주차 1대당 면적·전용률 등)을 바꾸면 전체 재계산">{busy === "detailed" ? "생성 중…" : "엑셀 규모검토 개요표 (산식)"}</button>
         <button className="btn primary" onClick={() => window.print()}>PDF 검토보고서 (인쇄)</button>
         <button className="btn" onClick={backup}>프로젝트 JSON 백업</button>
         <span className="sep" />
