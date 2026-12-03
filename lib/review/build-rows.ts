@@ -577,7 +577,7 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
     const src = collectedOf(id).filter((c) => c.kind === "law");
     put({
       id,
-      content: lines.length ? dedupeLoose(lines.map((x) => digest(x.line))).map((l) => "· " + l).join("\n") : fallback,
+      content: lines.length ? (dedupeLoose(lines.map((x) => digest(x.line)).filter((l) => l.length >= 12 && !/^제\d+조(?:의\d+)?\(.*\)\s*(?:법|영)?\s*제?\d*.*대통령령으로\s*정하는/.test(l) && !/^(?:단지형\s*)?\S+\s+\S+\.$/.test(l))).map((l) => "· " + l).join("\n") || fallback) : fallback,
       law: src[0] ? [...new Set(src.map((c) => `${c.title} ${c.article.split(" · ")[0]}`))].join(", ") : law,
       note: lines.length ? note : `법령 원문 미확보 (국가법령정보센터 조회 후 자동 표시) · ${note}`,
       status: lines.length ? "verified" : "candidate",
@@ -595,7 +595,7 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
     Number.isFinite(approvalN) ? { params: { approvalThreshold: approvalN } } : {});
   lawRow("bld.noise", /(데시벨|dB|소음)/, "공동주택 소음: 실외소음도 65데시벨 미만 확보 (도로·철도변 방음시설·이격)",
     "주택건설기준 등에 관한 규정 제9조", "사업계획승인 대상(공동주택)일 때 적용 · 대로·철도 인접 시 소음 측정·저감계획", {},
-    (l) => /65\s*데시벨/.test(l) ? "실외소음도 65dB 미만 (넘으면 방음벽 등 방음시설)" : /45\s*데시벨/.test(l) ? "도시지역 예외: 창호 닫고 실내소음도 45dB 이하 등 충족 시 실외 기준 미적용" : shortLine(l, 90));
+    (l) => /65\s*데시벨/.test(l) ? "실외소음도 65dB 미만 (넘으면 방음벽 등 방음시설)" : /45\s*데시벨|다만[^.]*도시지역/.test(l) ? "도시지역 예외: 창호 닫고 실내소음도 45dB 이하 등 충족 시 실외 기준 미적용" : shortLine(l, 90));
   lawRow("bld.green", /(제로에너지|에너지효율|인증)[^.]{0,120}(세대|연면적|공동주택|건축물)/, "에너지효율등급·제로에너지건축물 인증 의무 대상 여부 (공공 건축·공동주택 규모별)",
     "녹색건축물 조성 지원법 제17조, 시행령 제11조의3", "LH 매입 공공임대는 공공부문 인증 의무 해당 여부와 LH 공고 인증 요건(ZEB 등급) 함께 확인");
 
@@ -1358,7 +1358,10 @@ function applySetbackAnnex(rows: Map<string, ReviewRow>, review: SiteReviewResul
     }
     return null;
   };
-  const short = (v: string) => v.replace(/미터/g, "m").replace(/제곱미터/g, "㎡").replace(/\s*•\s*/g, " · ").replace(/\s+/g, " ").replace(/^\s*·\s*/, "").trim();
+  // 괄호 속 '다만 …' 예외(역사문화환경 보존지역·정비구역 등)는 원문으로 넘기고 용도별 거리만
+  let hadExcept = false;
+  const short = (v: string) => v.replace(/\(\s*다만[^)]*\)/g, () => { hadExcept = true; return ""; })
+    .replace(/제곱미터/g, "㎡").replace(/미터/g, "m").replace(/\s*[•]\s*|\s+-\s+/g, " · ").replace(/\s+/g, " ").replace(/^\s*·\s*/, "").trim();
   const commercial = /상업/.test(zoneName);
   const lines: string[] = [];
   const picks: string[] = [];
@@ -1381,6 +1384,7 @@ function applySetbackAnnex(rows: Map<string, ReviewRow>, review: SiteReviewResul
   rows.set("bld.setback", {
     ...row,
     content: lines.join("\n"),
+    ...(hadExcept ? { note: [row.note, "예외(역사문화환경 보존지역·정비구역 등)는 근거 보기"].filter(Boolean).join(" · ") } : {}),
     law: row.law.includes(annex.article.split(" · ")[0]) ? row.law : `${row.law}, ${annex.title} ${annex.article.split(" · ")[0]}`,
     status: "verified",
     sources: row.sources.map((s) => s.title === annex.title && s.article === annex.article ? { ...s, highlights: picks } : s),
