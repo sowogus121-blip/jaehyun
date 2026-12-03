@@ -314,7 +314,11 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
     if (types.some((t) => t.exclusive >= maxArea)) reasons.push(`전용 ${maxArea}㎡ 이상 타입 포함`);
     if (scenario.use === "urban" && params.urbanParkingUseCondition?.value) reasons.push("지구단위계획상 도시형생활주택(소형주택)은 세대당 강화 주차대수를 확보해야 허용용도 — 0.3대로 줄이면 불허용도");
     const trv = params.transitReview?.value as "within" | "review" | "outside" | undefined;
-    if (site.supplies.includes("youth") && !site.transitWithin500m && trv !== "within") {
+    // 입지 조건은 청년형에만: 대안의 타입별 공급유형 기준 (고령자형은 입지 무관)
+    const typeSupplies = types.map((t) => t.supply).filter(Boolean);
+    const youthPlanned = typeSupplies.length ? typeSupplies.includes("youth") : site.supplies.includes("youth");
+    if (typeSupplies.length && typeSupplies.some((s) => s !== "youth" && s !== "senior")) reasons.push("0.3대 특례는 청년·고령자형만 — 다른 공급유형 타입 포함");
+    if (youthPlanned && !site.transitWithin500m && trv !== "within") {
       if (trv === "review") conditions.push(`검토요망: 청년형 0.3대 — 역세권 경계 거리(500m 초과 50m 이내)로 우선 반영 · 출구 위치·LH 인정 확인${params.transitReview?.note ? ` (${String(params.transitReview.note).replace(/^검토요망:\s*/, "").slice(0, 110)})` : ""}`);
       else reasons.push("청년형: 역 출구·대학 500m 입지 미확인");
     }

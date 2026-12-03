@@ -57,7 +57,8 @@ function parseBands(t: string): ParkingTier[] | null {
     const over = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*${AREA}\\s*(?:를|을)?\\s*초과`).test(c);
     const perUnit = c.match(/(?:세대당|호실당|호당)[^0-9]{0,12}?(\d+(?:\.\d+)?)\s*대/)?.[1]
       ?? (upper || over ? c.match(/\)\s*(\d+(?:\.\d+)?)\s*대\s*이상/)?.[1] : undefined);
-    const sqm = c.match(new RegExp(`(\\d+(?:\\.\\d+)?)\\s*${AREA}\\s*당\\s*1\\s*대`))?.[1];
+    const sqmM = c.match(new RegExp(`(\\d+(?:\\.\\d+)?)\\s*${AREA}\\s*당\\s*1\\s*대`));
+    const sqm = sqmM?.[1];
     if (/미달/.test(c) && perUnit) { globalMin = Math.max(globalMin ?? 0, num(perUnit)); continue; }
     if (upper || over) {
       current = upper ? { maxArea: num(upper[1]), strict: upper[2] === "미만" || undefined } : {};
@@ -66,7 +67,8 @@ function parseBands(t: string): ParkingTier[] | null {
     if (!current && (perUnit || sqm)) { current = {}; bands.push(current); }
     if (current) {
       if (perUnit) current.ratio = Math.max(current.ratio ?? 0, num(perUnit));
-      if (sqm && (!upper || Number(sqm) !== Number(upper[1]))) current.sqmPerStall = num(sqm);
+      // "85㎡ 이하인 경우 … 85㎡당 1대"처럼 같은 숫자라도 위치가 다르면 ㎡당 기준으로 읽는다
+      if (sqm && (!upper || sqmM!.index !== upper.index)) current.sqmPerStall = num(sqm);
     }
   }
   let usable = bands.filter((b) => b.ratio !== undefined || b.sqmPerStall !== undefined);
