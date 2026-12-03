@@ -6,7 +6,7 @@
  */
 import type { SiteReviewResult } from "../types";
 import { findZone, LAW, lawUrl, ref, useRestrictionRef, SUNLIGHT_TEXT, SUNLIGHT_HIGHLIGHTS, OPEN_SPACE_ZONES, OPEN_SPACE_FLOOR_AREA } from "./national";
-import { apartmentProhibited, officetelProhibited } from "./gosi-decision";
+import { apartmentProhibited, officetelProhibited, summarizeAllowedUses, summarizeSetback } from "./gosi-decision";
 import { matchLibrary, autoBlockOf, type LibraryContext, type RowPatch } from "./library";
 import { findArticle, zoneRatio, type Article } from "./articles";
 import { assessParcelAssembly } from "../parcel-assembly";
@@ -961,10 +961,20 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
         params: { ...(r.bcr !== null ? { bcr: r.bcr } : {}), ...(r.far !== null ? { far: r.far } : {}) },
         sources: [gosiSrc(r.gosi, `건축물 결정조서 — ${p.label}`, r.lines.join(" · "), r.lines.filter((l) => /%|용도/.test(l)))] } as ReviewRow);
     }
-    if (newest("plan.height") <= ruleDate && (r.height || r.setback)) {
+    // 건축선은 '건축한계선·차량출입' 행으로 (원문 그대로 붙이지 않고 대상 획지에 해당하는 선만 한 줄씩)
+    const setbackLines = summarizeSetback(r.setback, p.label);
+    if (setbackLines.length && (!rows.get("plan.lines") || rows.get("plan.lines")!.status !== "verified" || newest("plan.lines") <= ruleDate)) {
+      const cur = rows.get("plan.lines");
+      put({ ...(cur ?? {}), id: "plan.lines",
+        content: setbackLines.map((l) => `· ${l}`).join("\n"),
+        law: `${r.gosi.gosiNo} 건축물 결정조서`, note: `${p.label} 해당분만 발췌 · 위치는 지구단위계획 결정도에서 확인`,
+        status: "verified", missing: undefined,
+        sources: [gosiSrc(r.gosi, `건축물 결정조서 — ${p.label} 건축선`, r.setback ?? "", setbackLines.map((l) => l.split(" (")[0]))] } as ReviewRow);
+    }
+    if (newest("plan.height") <= ruleDate && r.height) {
       const h = !r.height || /^-$|없음/.test(r.height) ? "최고높이 지정 없음" : `최고높이 ${r.height}`;
       put({ ...(rows.get("plan.height") ?? {}), id: "plan.height",
-        content: `${h}${r.setback ? `\n${r.setback}` : ""} (${p.label})`,
+        content: `${h.replace(/∙\s*/g, "")} (${p.label})`,
         law: `${r.gosi.gosiNo} 건축물 결정조서`, note: "높이 미지정이면 건축법·일조 등 일반 기준 적용",
         status: "verified", missing: undefined,
         params: r.height && /(\d+)\s*층/.test(r.height) ? { maxFloors: Number(r.height.match(/(\d+)\s*층/)![1]) } : undefined,
@@ -972,14 +982,14 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
     }
     const ban = apartmentProhibited(r.useText);
     const offBan = officetelProhibited(r.useText);
+    const allowedNames = summarizeAllowedUses(r.useText);
     if ((ban !== null || offBan !== null) && newest("plan.use") <= ruleDate) {
-      const notes = [
-        ban === null ? null : ban ? "공동주택·도시형생활주택 불허 (허용 목록에 공동주택 없음 또는 불허 용도에 포함)" : "공동주택 허용",
-        offBan === null ? null : offBan ? "오피스텔(업무시설) 불허" : "오피스텔: 업무시설 허용 → 가능 (시행지침의 오피스텔 별도 제한 여부 확인)",
-      ].filter(Boolean).join(" · ");
       put({ ...(rows.get("plan.use") ?? {}), id: "plan.use",
-        content: `${p.label} 허용·불허 용도 (결정조서)\n${r.useText}`,
-        law: `${r.gosi.gosiNo} 건축물 결정조서`, note: notes,
+        content: [
+          `**공동주택·도시형생활주택: ${ban === null ? "확인 필요" : ban ? "불가" : "가능"} · 오피스텔: ${offBan === null ? "확인 필요" : offBan ? "불가" : "가능"}** (${p.label})`,
+          allowedNames.length ? `· 허용 용도: ${allowedNames.join(", ")}${/허\s*용\s*용\s*도\s*외/.test(r.useText ?? "") ? " — 그 외 불허" : ""}` : "",
+        ].filter(Boolean).join("\n"),
+        law: `${r.gosi.gosiNo} 건축물 결정조서`, note: [offBan === false ? "오피스텔은 업무시설로 허용 · 시행지침에 오피스텔 별도 제한이 있는지 확인" : "", "허용·불허 원문은 근거 보기"].filter(Boolean).join(" · "),
         status: "verified", missing: undefined,
         params: (() => {
           const next: Record<string, string> = {
@@ -1241,7 +1251,35 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
   }
   const key = keyIssuesRow(rows);
   if (key) rows.set(key.id, key);
-  return orderRows([...rows.values()]);
+  return orderRows([...rows.values()].map(tidyRow));
+}
+
+/**
+ * 표 '내용' 칸 정리: 원문을 통째로 붙이지 않는다 (원문은 근거 보기).
+ * - 같은 줄 반복 제거
+ * - 한 줄 140자 넘으면 문장 경계에서 자르고 '…' (전문은 sources 발췌에 있음)
+ * - 한 행 최대 8줄
+ */
+export const CONTENT_LINE_MAX = 140;
+function tidyRow(row: ReviewRow): ReviewRow {
+  if (!row.content) return row;
+  const seen = new Set<string>();
+  const lines: string[] = [];
+  for (const raw of row.content.split("\n")) {
+    const l = raw.replace(/[ \t]+/g, " ").trimEnd();
+    const key = l.replace(/[\s·•∙\-]/g, "");
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
+    lines.push(l.length > CONTENT_LINE_MAX ? clip(l) : l);
+  }
+  const kept = lines.length > 8 ? [...lines.slice(0, 7), `… 외 ${lines.length - 7}줄 (근거 보기에서 원문)`] : lines;
+  const content = kept.join("\n");
+  return content === row.content ? row : { ...row, content };
+}
+function clip(l: string): string {
+  const head = l.slice(0, CONTENT_LINE_MAX);
+  const cut = Math.max(head.lastIndexOf(". "), head.lastIndexOf(" · "), head.lastIndexOf(") "), head.lastIndexOf(", "));
+  return (cut > 60 ? head.slice(0, cut + 1) : head).trimEnd() + " …";
 }
 
 /** 채광·인동거리: 대상지 용도지역에 해당하는 것만. 일반·중심상업지역 공동주택은 건축법 제61조제2항 적용 제외. */

@@ -299,6 +299,32 @@ describe("최신 결정고시 자동 적용 (planDecision)", () => {
   });
 });
 
+describe("결정조서 원문을 표 칸에 통째로 붙이지 않는다", () => {
+  it("허용용도 나열 원문 → 가능/불가 한 줄 + 시설군 이름, 건축선은 해당 획지 것만", () => {
+    const addr = "경기도 수원시 팔달구 고등동 336-2";
+    const r = review({ address: addr, zone: "준주거지역", area: 1079.2, districtPlan: true });
+    const gosi = { seq: "1", gosiNo: "경기도 수원시 고시 제2025-371호", title: "수원 도시관리계획(수원고등 주거환경개선사업 지구단위계획) 결정", date: "2025-09-04", url: "https://www.eum.go.kr/web/gs/gv/gvGosiDet.jsp?seq=1" };
+    const useText = "용도 ∙허용용도 (i) - 제3호 제1종 근린생활시설 (안마원 제외) - 제4호 제2종 근린생활시설 (옥외철탑이 설치된 골프연습장, 단란주점, 안마시술소 제외) - 제5호 문화 및 집회시설 - 제9호 의료시설 중 병원 (격리병원 제외) - 제14호 업무시설 - 제15호 숙박시설 (생활숙박시설 제외) - 제21호 동물 및 식물 관련 시설 중 마목부터 아목의 식물과 관련된 시설에 한함 ∙불허용도 - 허용용도 외의 용도";
+    r.planDecision = {
+      checkedAt: "2026-12-03", place: "고등동", lot: "336-2", keywords: ["고등"], status: "resolved",
+      parcel: { label: "C-4-3", block: null, lot: "C-4-3", area: 1079.2, line: "C-4-3 고등동 336-2대 1,079.2", gosi },
+      rule: { label: "C-4-3", use: null, useText, bcr: 70, far: 500, height: "∙비행안전 6구역 높이제한 이내",
+        setback: "∙건축한계선 - 3m (공공공지에 면한 부분, C-3-1만 해당) ∙건축지정선 - 3m (팔달로 전면 공공공지로부터 후퇴, C-3-1 제외)) ※ 팔달로에 접하는 건축물 전면부 외벽면은 당해 필지의 건축선 길이의 3분의 2이상을 건축지정선에 접하여야 함",
+        lines: [], gosi },
+      checked: [],
+    };
+    const rows = buildRows(site(addr), r);
+    const use = row(rows, "plan.use").content;
+    expect(use.split("\n")[0]).toContain("공동주택·도시형생활주택: 불가 · 오피스텔: 가능");
+    expect(use).toContain("업무시설");
+    expect(use).not.toContain("안마원");
+    expect(row(rows, "plan.height").content).not.toContain("건축한계선");
+    expect(row(rows, "plan.lines").content).toContain("건축지정선 3m");
+    expect(row(rows, "plan.lines").content).not.toContain("건축한계선");
+    for (const x of rows) for (const l of (x.content ?? "").split("\n")) expect(l.length, `${x.id}: ${l.slice(0, 40)}`).toBeLessThanOrEqual(142);
+  });
+});
+
 describe("서울 자치구 대상지의 도시계획 조례", () => {
   it("용도지역 건축제한 근거는 구 조례(위원회 운영)가 아니라 서울특별시 도시계획 조례", () => {
     const addr = "서울특별시 강동구 성내동 9999";
