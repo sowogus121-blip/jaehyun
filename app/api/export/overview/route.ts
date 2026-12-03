@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { OVERVIEW_TEMPLATE_BASE64 } from "../../../../lib/templates/overview-template";
 import type { OverviewSheet } from "../../../../lib/report/detailed-overview";
+import { FormulaEvaluator, type Scalar } from "../../../../lib/report/formula-eval";
 
 export const runtime = "nodejs";
 
@@ -33,6 +34,7 @@ export async function POST(request: NextRequest) {
       const remark = ws.getCell("C48");
       remark.alignment = { ...(remark.alignment ?? {}), wrapText: true, vertical: "top", horizontal: "left" };
       remark.font = { ...(remark.font ?? {}), size: 9 };
+      fillCachedResults(ws);
     });
     wb.removeWorksheet(template.id);
     wb.calcProperties = { fullCalcOnLoad: true };
@@ -42,5 +44,30 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "개요표 생성 실패" }, { status: 500 });
+  }
+}
+
+/** 산식 결과를 미리 계산해 캐시값으로 넣는다 — 엑셀 재계산 전(미리보기·모바일·보호된 보기)에도 값이 보이도록. 엑셀은 열 때 다시 계산한다. */
+function fillCachedResults(ws: ExcelJS.Worksheet) {
+  const raw = new Map<string, Scalar>();
+  const formulaCells: ExcelJS.Cell[] = [];
+  ws.eachRow({ includeEmpty: false }, (row) => {
+    row.eachCell({ includeEmpty: false }, (cell) => {
+      const v = cell.value as unknown;
+      if (v && typeof v === "object" && "formula" in (v as object)) {
+        raw.set(cell.address, "=" + (v as { formula: string }).formula);
+        formulaCells.push(cell);
+      } else if (v && typeof v === "object" && "richText" in (v as object)) {
+        raw.set(cell.address, (v as { richText: { text: string }[] }).richText.map((r) => r.text).join(""));
+      } else if (typeof v === "number" || typeof v === "string" || typeof v === "boolean") {
+        raw.set(cell.address, v);
+      }
+    });
+  });
+  const ev = new FormulaEvaluator({ get: (a) => raw.get(a) });
+  for (const cell of formulaCells) {
+    const result = ev.value(cell.address);
+    const formula = (cell.value as { formula: string }).formula;
+    cell.value = { formula, result: result as ExcelJS.CellFormulaValue["result"] } as ExcelJS.CellFormulaValue;
   }
 }
