@@ -92,7 +92,10 @@ async function gosiText(seq: string) {
   for (const a of files) {
     try {
       const bytes = await download(seq, a.path);
-      texts.push(a.ext === "pdf" ? await pdfToText(bytes) : await serverText(bytes, a.name));
+      // PDF도 서버 추출(pdf-parse)을 먼저: 표 행이 한 줄로 유지돼 결정조서 판독이 안정적. 4MB 넘거나 실패하면 pdf.js
+      texts.push(a.ext === "pdf"
+        ? (bytes.length < 4_000_000 ? await serverText(bytes, a.name).catch(() => pdfToText(bytes)) : await pdfToText(bytes))
+        : await serverText(bytes, a.name));
     } catch (e) { errors.push(`${a.name}: ${e instanceof Error ? e.message : "실패"}`); }
   }
   const value = { text: texts.join("\n"), title: detail.title, gosiNo: detail.gosiNo, date: detail.date, errors };
