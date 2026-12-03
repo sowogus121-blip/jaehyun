@@ -20,6 +20,10 @@ describe("LH 매입제외 ①~⑱ 전체 대조 (2026 충북본부 공고)", () 
     expect(assessLhExclusion(ex[3], { ...base, nearby: [] }).verdict).toBe("clear");
     expect(assessLhExclusion(ex[3], { ...base, nearby: [{ kind: "주유소", name: "○○주유소", distance: 30 }] }).verdict).toBe("excluded");
     expect(assessLhExclusion(ex[3], base).verdict).toBe("check");
+    // 공고 문언은 '사격장이 있는 군부대' — 민간 실내사격장은 확인 대상(매입제외 아님)
+    expect(assessLhExclusion(ex[3], { ...base, nearby: [{ kind: "사격장", name: "○○실내사격장", distance: 476 }] }).verdict).toBe("check");
+    expect(assessLhExclusion(ex[3], { ...base, nearby: [{ kind: "사격장", name: "○○사단 군부대 사격장", distance: 300 }] }).verdict).toBe("excluded");
+    expect(assessLhExclusion(ex[3], { ...base, nearby: [{ kind: "화장장", name: "○○화장품", distance: 100 }] }).verdict).toBe("clear");
   });
   it("설계·서류 항목 구분", () => {
     expect(assessLhExclusion(ex[5], base).verdict).toBe("design");      // 지하 세대

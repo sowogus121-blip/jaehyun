@@ -7,7 +7,7 @@
  */
 import { fetchJson } from "./law-api";
 import type { LandUseDesignation } from "../review/special-zones";
-import { analyzeFrontage, type CadastralParcel, type FrontageResult, type LonLat } from "../review/frontage";
+import { analyzeFrontage, annotateRoadEdges, type CadastralParcel, type FrontageResult, type LonLat } from "../review/frontage";
 
 export interface RoadInfo { name: string; widthText: string; minWidth: number | null; source: string }
 export interface BuildingRecord { name: string; use: string; totalArea: number | null; floors: string; approvedAt: string | null; households: number | null; source: string }
@@ -175,7 +175,13 @@ export async function cadastralFrontage(sitePnus: string[], bbox: [number, numbe
     for (const poly of polygonsOf(f.geometry)) parcels.push({ pnu, jibun: m?.[1] ?? jibunRaw, jimok: m?.[2] ?? "", rings: poly });
   }
   const roads = rd.map((f) => ({ name: text(f.properties ?? {}, ["rn", "RN", "rd_nm", "RD_NM", "road_nm"]) ?? "", lines: linesOf(f.geometry) })).filter((r) => r.name && r.lines.length);
-  return analyzeFrontage(parcels, sitePnus, roads);
+  const f = analyzeFrontage(parcels, sitePnus, roads);
+  if (!f) return f;
+  // 접한 도로 필지의 토지이용계획(공공공지·도시계획도로 결정)으로 보정
+  const pnus = [...new Set(f.roadEdges.map((e) => e.neighborPnu).filter((x): x is string => !!x))].slice(0, 4);
+  const map = new Map<string, LandUseDesignation[]>();
+  await Promise.all(pnus.map((p) => landUseAttributes(p, key, domain).then((d) => { map.set(p, d); }).catch(() => undefined)));
+  return annotateRoadEdges(f, (p) => map.get(p));
 }
 
 export async function collectSiteFacts(opts: { pnu: string | null; bbox: [number, number, number, number] | null; vworldKey: string; domain: string; dataKey: string; extraPnus?: string[] }): Promise<SiteFacts> {

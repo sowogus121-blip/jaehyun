@@ -55,7 +55,7 @@ export function keyIssuesRow(rows: Map<string, ReviewRow>): ReviewRow | null {
   // 3. LH 0.3대 특례
   if (p.lhParking03 && p.lhParking03 !== "prohibited") {
     const tr = p.transitReview;
-    items.push(`LH 0.3대 특례: 청년·고령자형 · 전용 ${p.lhParking03MaxArea ?? 30}㎡ 미만 세대만 · 청년형은 역/대학 500m ${tr === "within" ? "충족" : tr === "review" ? "경계(검토요망)" : "미충족 → 고령자형(입지 제한 없음)으로만 가능"} · LH 선정심의·허가권자 협의 조건부 [→ 주차/LH 0.3대 특례]`);
+    items.push(`LH 0.3대 특례: 청년·고령자형 · 전용 ${p.lhParking03MaxArea ?? 30}㎡ 미만 세대만 · 청년형은 역/대학 500m ${tr === "within" ? "충족" : tr === "review" ? "500m 초과(경계) → 미적용, 고령자형은 가능" : "미충족 → 고령자형(입지 제한 없음)으로만 가능"} · LH 선정심의·허가권자 협의 조건부 [→ 주차/LH 0.3대 특례]`);
     cite("park.lh03");
   }
 
@@ -88,6 +88,8 @@ export function keyIssuesRow(rows: Map<string, ReviewRow>): ReviewRow | null {
   const roadLen = p.frontageRoadLength;
   const noVeh = Number(ln?.content.match(/차량출입불허구간\s*—\s*대지 경계 약\s*(\d+)m/)?.[1] ?? 0);
   const frontLine = (rd?.content ?? "").split("\n").find((l) => l.startsWith("· 지적 접도:"));
+  const facLine = (rd?.content ?? "").split("\n").find((l) => /결정 필지 \(차량 출입 불가/.test(l));
+  if (facLine) { items.push(`${facLine.replace(/^· /, "")} → 그 면은 차량 출입구로 못 씀 [→ 접도 조건]`); cite("site.road"); }
   if (frontLine && /닿는 경계 없음/.test(frontLine)) { items.push("접도 없음(지적상 도로 지목 필지에 닿지 않음) → 건축법 제44조 접도(2m) 요건 미충족 가능 · 진입로(통로·사도) 확보 전 건축 불가 [→ 접도 조건]"); cite("site.road"); }
   else if (typeof roadLen === "number" && roadLen > 0) {
     const sides = frontLine ? frontLine.replace("· 지적 접도: ", "") : "";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeFrontage, frontageLines, type CadastralParcel, type LonLat } from "../lib/review/frontage";
+import { analyzeFrontage, annotateRoadEdges, frontageLines, type CadastralParcel, type LonLat } from "../lib/review/frontage";
 import { extractLhKeyClauses } from "../lib/review/lh-key-clauses";
 
 // 경위도 근사: 위도 37.54에서 1m ≈ 경도 1.1327e-5°, 위도 9.0466e-6°
@@ -49,5 +49,23 @@ describe("LH 공고 전문 핵심조항", () => {
     const topics = k.map((c) => c.topic);
     expect(topics).toEqual(expect.arrayContaining(["근린생활시설", "사전컨설팅", "입주유형 혼합", "접수기간", "접수방법"]));
     expect(k.find((c) => c.topic === "근린생활시설")!.page).toBe(8);
+  });
+});
+
+describe("접한 '도로' 필지의 토지이용계획 보정", () => {
+  const parcels: CadastralParcel[] = [
+    { pnu: "S", jibun: "336-2", jimok: "대", rings: rect(0, 0, 30, 36) },
+    { pnu: "P", jibun: "337-2", jimok: "도", rings: rect(30, -20, 45, 60) },   // 동측: 공공공지로 결정된 '도' 지목 필지
+    { pnu: "R", jibun: "333", jimok: "도", rings: rect(-60, -20, 0, 60) },    // 서측: 교차로 포함 큰 도로 필지(지적 폭 60m)
+  ];
+  it("공공공지 결정 필지는 차량 접도에서 빼고, 도시계획도로 결정 폭으로 상한", () => {
+    const f = annotateRoadEdges(analyzeFrontage(parcels, ["S"])!, (pnu) => pnu === "P" ? [{ name: "공공공지", conflict: "포함" }] : pnu === "R" ? [{ name: "중로2류(폭 15m~20m)", conflict: "포함" }] : undefined);
+    expect(f.roadEdges).toHaveLength(1);
+    expect(f.roadEdges[0].neighbor).toContain("333");
+    expect(f.roadEdges[0].roadWidth).toBe(20);
+    expect(f.maxRoadWidth).toBe(20);
+    const lines = frontageLines(f).join("\n");
+    expect(lines).toContain("공공공지 결정 필지");
+    expect(lines).toContain("폭 최대 20m");
   });
 });

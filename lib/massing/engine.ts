@@ -323,8 +323,8 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
     const youthPlanned = typeSupplies.length ? typeSupplies.includes("youth") : site.supplies.includes("youth");
     if (typeSupplies.length && typeSupplies.some((s) => s !== "youth" && s !== "senior")) reasons.push("0.3대 특례는 청년·고령자형만 — 다른 공급유형 타입 포함");
     if (youthPlanned && !site.transitWithin500m && trv !== "within") {
-      if (trv === "review") conditions.push(`검토요망: 청년형 0.3대 — 역세권 경계 거리(500m 초과 50m 이내)로 우선 반영 · 출구 위치·LH 인정 확인${params.transitReview?.note ? ` (${String(params.transitReview.note).replace(/^검토요망:\s*/, "").slice(0, 110)})` : ""}`);
-      else reasons.push("청년형: 역 출구·대학 500m 입지 미확인");
+      // 공고는 직선 500m 이내 — 500m를 넘으면(경계 50m 포함) 적용하지 않고, 더 가까운 출구·교문이 확인되면 입지를 직접 체크
+      reasons.push(trv === "review" ? "청년형: 역 출구·대학 교문 500m 초과(경계 거리) — 더 가까운 출구 확인 전 미적용 (고령자형은 입지 무관)" : "청년형: 역 출구·대학 500m 입지 미확인");
     }
     if (reasons.length) conditions.push("0.3대 특례 미적용: " + reasons.join(", "));
     else {
@@ -347,8 +347,9 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
       blockers.push(`LH 기계식주차 불가: LH 공고상 기계식은 ${okUses.length ? okUses.join("·") : "허용 요건 충족 주택유형"}만 허용 — ${USE_SHORT[scenario.use]}는 전부 자주식으로 계획 (기계식이 필요하면 ${okUses.join("·") || "다른 주택유형"}으로 변경)`);
     }
     else if (lh && !lhv) conditions.push("LH 기계식 인수기준 미확정");
-    if (lh && lhv !== "prohibited" && params.transitReview?.value === "review") conditions.push("검토요망: LH 기계식 — 역세권 경계 거리(500m 초과 50m 이내)로 우선 반영 · 출구 위치·LH 인정 확인");
-    if (ord !== "prohibited" && !(lh && lhv === "prohibited")) {
+    const mechTransitOut = lh && lhv !== "prohibited" && params.lhMechNeedsTransit?.value === 1 && params.transitReview?.value === "review" && !site.transitWithin500m;
+    if (mechTransitOut) conditions.push("LH 기계식 미적용: 역세권 500m 초과(경계 거리) — 더 가까운 출구 확인 전 전량 자주식");
+    if (ord !== "prohibited" && !(lh && lhv === "prohibited") && !mechTransitOut) {
       const caps = [scenario.mechanicalShare, params.mechMaxPercent?.value as number | undefined, lh ? params.lhMechMaxPercent?.value as number | undefined : undefined]
         .filter((v): v is number => typeof v === "number");
       mechanicalCap = Math.min(...caps);

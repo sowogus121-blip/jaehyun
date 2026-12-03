@@ -6,7 +6,7 @@
  */
 import type { SiteReviewResult } from "../types";
 import { findZone, LAW, lawUrl, ref, useRestrictionRef, SUNLIGHT_TEXT, SUNLIGHT_HIGHLIGHTS, OPEN_SPACE_ZONES, OPEN_SPACE_FLOOR_AREA } from "./national";
-import { apartmentProhibited } from "./gosi-decision";
+import { apartmentProhibited, officetelProhibited } from "./gosi-decision";
 import { matchLibrary, autoBlockOf, type LibraryContext, type RowPatch } from "./library";
 import { findArticle, zoneRatio, type Article } from "./articles";
 import { assessParcelAssembly } from "../parcel-assembly";
@@ -743,7 +743,7 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
     note: !lh ? "LH 매입약정 사업 아님"
       : site.transitWithin500m && !usePlanned ? (transitNow === "within" ? `입지 자동 확인: ${transitBasis}` : "검토자: 역세권 500m 입지 확인")
       : review?.transit ? (transitEff === "within" ? `${usePlanned ? "조건부 충족" : "입지 자동 확인"}: ${transitBasis}`
-        : transitEff === "borderline" ? `검토요망: 역세권 경계 거리(500m 초과 50m 이내) → 0.3대 특례 우선 반영 · 출구·교문 위치 확인 필요 · ${transitBasis}${plannedHint}`
+        : transitEff === "borderline" ? `검토요망: 500m 초과(경계 거리) → 청년형 0.3대 미적용 · 더 가까운 출구·교문이 있으면 프로젝트 조건에서 역세권 체크 · 고령자형은 입지 무관 · ${transitBasis}${plannedHint}`
         : transitEff === "outside" ? `불가(청년형): 역 출구·대학 교문 500m 밖 · 고령자형은 입지 무관 · ${transitBasis}${plannedHint}`
         : "입지 자동 판정 실패 · 직접 확인")
       : "역세권 입지 미확인",
@@ -770,14 +770,14 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
     law: notice ? notice.title + pageLabel((notice.extractedCriteria ?? []).filter((c) => /기계식/.test(c.quote)).map((c) => c.page)) : "LH 지역본부 신축매입약정 공고",
     note: mech?.excluded ? "지역본부 공고가 기계식주차 주택을 매입제외로 규정 · 조례상 기계식 허용 여부와 무관"
       : mechTransitFail ? `불가: 역세권 500m 요건 미충족 → LH 인수 기준상 기계식 불가(전량 자주식) · ${transitBasis}${plannedHint}`
-      : mechNeedsTransit && transitEff === "borderline" ? `검토요망: 역세권 경계 거리(500m 초과 50m 이내) → 기계식 우선 반영 · 출구 위치 확인 필요 · ${transitBasis}${plannedHint}`
+      : mechNeedsTransit && transitEff === "borderline" ? `검토요망: 500m 초과(경계 거리) → 기계식 미적용(전량 자주식) · 더 가까운 출구가 있으면 프로젝트 조건에서 역세권 체크 · ${transitBasis}${plannedHint}`
       : mechNeedsTransit && (transitEff === "within" || site.transitWithin500m) ? `역세권 요건 ${usePlanned ? "조건부 충족(개통 예정역)" : "충족"}${transitEff === "within" ? ` (${transitBasis})` : ""} · 공급유형·주택유형 요건 함께 충족 필요`
       : mech ? "공고문 PDF에서 자동 추출 · 지자체 조례 기준과 LH 인수 기준 중 엄격한 값 적용" : "지자체 조례 기준과 LH 인수 기준 중 엄격한 값을 적용",
     status: (rules || mech?.maxPercent || mech?.excluded) && notice?.isCurrent ? "verified" : notice ? "candidate" : "missing",
     params: mech?.excluded ? { lhMechApartment: "prohibited", lhMechUrban: "prohibited", lhMechOfficetel: "prohibited" }
       : mechTransitFail ? { lhMechApartment: "prohibited", lhMechUrban: "prohibited", lhMechOfficetel: "prohibited" }
       : rules ? { lhMechApartment: "prohibited", lhMechUrban: "conditional", lhMechOfficetel: "conditional", lhMechMaxPercent: rules.mechanicalMaxPercent }
-      : mech?.maxPercent ? { ...(mech.apartmentExcluded ? { lhMechApartment: "prohibited" as const } : {}), lhMechUrban: "conditional", lhMechOfficetel: "conditional", lhMechMaxPercent: mech.maxPercent } : undefined,
+      : mech?.maxPercent ? { ...(mech.apartmentExcluded ? { lhMechApartment: "prohibited" as const } : {}), lhMechUrban: "conditional", lhMechOfficetel: "conditional", lhMechMaxPercent: mech.maxPercent, ...(mechNeedsTransit ? { lhMechNeedsTransit: 1 } : {}) } : undefined,
     sources: noticeSource ? [{ ...noticeSource, ...(mech ? {
       excerpt: [mech.excludedQuote, mech.requirement, mech.ratioText].filter(Boolean).join(" / "), verbatim: true,
       page: [...new Set((notice?.extractedCriteria ?? []).filter((c) => /기계식/.test(c.quote) && c.page).map((c) => c.page!))],
@@ -971,13 +971,30 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
         sources: [gosiSrc(r.gosi, `건축물 결정조서 — ${p.label}`, r.lines.join(" · "), [r.height ?? "", r.setback ?? ""].filter(Boolean))] } as ReviewRow);
     }
     const ban = apartmentProhibited(r.useText);
-    if (ban !== null && newest("plan.use") <= ruleDate) {
+    const offBan = officetelProhibited(r.useText);
+    if ((ban !== null || offBan !== null) && newest("plan.use") <= ruleDate) {
+      const notes = [
+        ban === null ? null : ban ? "공동주택·도시형생활주택 불허 (허용 목록에 공동주택 없음 또는 불허 용도에 포함)" : "공동주택 허용",
+        offBan === null ? null : offBan ? "오피스텔(업무시설) 불허" : "오피스텔: 업무시설 허용 → 가능 (시행지침의 오피스텔 별도 제한 여부 확인)",
+      ].filter(Boolean).join(" · ");
       put({ ...(rows.get("plan.use") ?? {}), id: "plan.use",
         content: `${p.label} 허용·불허 용도 (결정조서)\n${r.useText}`,
-        law: `${r.gosi.gosiNo} 건축물 결정조서`, note: ban ? "불허 용도에 공동주택 포함" : "불허 용도에 공동주택 없음",
+        law: `${r.gosi.gosiNo} 건축물 결정조서`, note: notes,
         status: "verified", missing: undefined,
-        params: ban ? { useApartment: "prohibited", useUrban: "prohibited" } : undefined,
-        sources: [gosiSrc(r.gosi, `건축물 결정조서 — ${p.label}`, r.useText ?? "", ["공동주택"])] } as ReviewRow);
+        params: (() => {
+          const next: Record<string, string> = {
+            ...(ban ? { useApartment: "prohibited", useUrban: "prohibited" } : {}),
+            ...(offBan ? { useOfficetel: "prohibited" } : offBan === false ? { useOfficetel: "allowed" } : {}),
+          };
+          // 조례(용도지역 건축제한)가 더 엄격하면 그대로 유지
+          const cur = rows.get("plan.use")?.params as Record<string, string> | undefined;
+          const rank: Record<string, number> = { allowed: 0, conditional: 1, prohibited: 2 };
+          for (const k of ["useApartment", "useUrban", "useOfficetel"]) {
+            if (cur?.[k] && (!next[k] || rank[cur[k]] > rank[next[k]])) next[k] = cur[k];
+          }
+          return next;
+        })() as ReviewRow["params"],
+        sources: [gosiSrc(r.gosi, `건축물 결정조서 — ${p.label}`, r.useText ?? "", ["공동주택", "업무시설"].filter((w) => (r.useText ?? "").includes(w)))] } as ReviewRow);
     }
   }
 

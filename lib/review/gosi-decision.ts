@@ -69,6 +69,31 @@ export function findParcelBlock(text: string, place: string, lot: string): Parce
       return { label, block, lot: hoek, area: num(area2 ?? area1), line };
     }
   }
+  return findParcelBlockCells(lines, place, lot);
+}
+
+/** 영문 획지 토큰 (예: C-4-3, A-1, B2) 또는 한글 가구명 (예: 상업4) */
+const CELL_LABEL = /^(?:[A-Z]{1,2}(?:-?\d{1,3})(?:-\d{1,3}){0,2}|[가-힣]{1,6}\s?\d{1,3}(?:-\d{1,3}){0,2})$/;
+
+/**
+ * 표 셀이 한 줄씩 끊긴 서식 (HWP 고시문 추출 텍스트):
+ *   "C-4-3" / "고등동 336-2대" / "1,079.2"
+ * 지번 줄(지목 한 글자 붙을 수 있음) 바로 앞의 획지 토큰을 찾는다.
+ */
+function findParcelBlockCells(lines: string[], place: string, lot: string): ParcelBlock | null {
+  const lotRe = new RegExp(`^${place}\\s*(산?\\s?\\d+(?:-\\d+)?)\\s?[가-힣]?$`);
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(lotRe);
+    if (!m || !lotMatches(m[1], lot)) continue;
+    let label: string | null = null;
+    for (let k = i - 1; k >= Math.max(0, i - 3); k--) {
+      if (CELL_LABEL.test(lines[k])) { label = lines[k].replace(/\s+/g, ""); break; }
+    }
+    if (!label) continue;
+    const areaLine = lines[i + 1] ?? "";
+    const area = /^\d{1,3}(?:,\d{3})*(?:\.\d+)?$/.test(areaLine) ? num(areaLine) : null;
+    return { label, block: null, lot: label, area, line: [label, lines[i], areaLine].join(" ").trim() };
+  }
   return null;
 }
 
@@ -81,7 +106,7 @@ export function buildingTableUnchanged(text: string): boolean {
 export function findBuildingRule(text: string, label: string): BuildingRule | null {
   const lines = text.replace(/\r/g, "").split("\n").map(clean).filter(Boolean);
   const m = label.match(/^([가-힣A-Z]+)\s?(\d+)$/);
-  if (!m) return null;
+  if (!m || /^[A-Z]/.test(label)) return findBuildingRuleCells(lines, label);
   const head = new RegExp(`^(?:(?:기정|변경)\\s+)?${m[1]}\\s?${m[2]}(?![\\d])(?:\\s|$)`);
   const anyHead = new RegExp(`^(?:(?:기정|변경)\\s+)?[가-힣]{1,6}\\s?\\d{1,3}(?![\\d,.])(?:\\s+[①-⑳]|\\s*$)`);
   for (let i = 0; i < lines.length; i++) {
@@ -117,8 +142,75 @@ export function findBuildingRule(text: string, label: string): BuildingRule | nu
 
 /** 허용·불허 원문에서 공동주택 불허 여부 */
 export function apartmentProhibited(useText: string | null): boolean | null {
+  return useProhibited(useText, /공동주택|제2호(?!\d)|(?<!단독)임대주택|아파트/);
+}
+/** 허용·불허 원문에서 오피스텔(업무시설) 불허 여부 */
+export function officetelProhibited(useText: string | null): boolean | null {
+  return useProhibited(useText, /업무시설|오피스텔|제14호/);
+}
+function useProhibited(useText: string | null, target: RegExp): boolean | null {
   if (!useText) return null;
-  const ban = useText.split(/불허/)[1];
+  const parts = useText.split(/불\s*허\s*(?:용\s*도)?/);
+  const ban = parts[1];
   if (ban === undefined) return null;
-  return /공동주택/.test(ban.split(/허용/)[0]);
+  const banText = ban.split(/허\s*용\s*(?:용\s*도)?(?!\s*(?:용\s*도\s*)?외)/)[0];
+  // "허용용도 외의 용도" 불허 = 허용 목록(포지티브)에 없으면 불허
+  if (/허\s*용\s*용\s*도\s*외/.test(banText)) return !target.test(parts[0].replace(/\([^)]*\)/g, ""));
+  return target.test(banText);
+}
+
+/** 획지 토큰이 표 머리의 토큰(예: C-4, C-2 ~ C-7, C)에 해당하는지 */
+export function labelCovers(token: string, label: string): boolean {
+  const t = token.replace(/\s+/g, "");
+  const range = t.match(/^([A-Z]{1,2})-?(\d{1,3})[~∼～]\1?-?(\d{1,3})$/);
+  const lm = label.match(/^([A-Z]{1,2})-?(\d{1,3})/);
+  if (range && lm) return range[1] === lm[1] && Number(lm[2]) >= Number(range[2]) && Number(lm[2]) <= Number(range[3]);
+  return label === t || label.startsWith(t + "-");
+}
+const TOKEN_LINE = /^[A-Z]{1,2}(?:-?\d{1,3}(?:-\d{1,3}){0,2})?(?:\s*[~∼～]\s*[A-Z]{1,2}-?\d{1,3})?$/;
+const FIELD = /^(용\s*도|건\s*폐\s*율|용\s*적\s*률|높\s*이(?:\s*및)?(?:\s*층\s*수)?|높\s*이|배\s*치|형\s*태|색\s*채|건\s*축\s*선|공공보행통로|공개공지|대지안의\s*공지|대지의\s*분할|기타사항|및|층\s*수)$/;
+
+/** 표 셀이 한 줄씩 끊긴 건축물 결정조서에서 영문 획지(C-4-3 등)의 결정내용을 읽는다. */
+function findBuildingRuleCells(lines: string[], label: string): BuildingRule | null {
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^\d+\.\d+\.?\s/.test(lines[i])) continue;
+    // 소절 머리: 토큰 줄 묶음이 '용 도' 앞에 나오고 그중 하나가 대상 획지를 포함
+    let j = i + 1;
+    const head: string[] = [];
+    while (j < lines.length && j < i + 40 && !/^용\s*도$/.test(lines[j]) && !/^\d+\.\d+\.?\s/.test(lines[j])) {
+      if (TOKEN_LINE.test(lines[j])) head.push(lines[j]);
+      j++;
+    }
+    if (!/^용\s*도$/.test(lines[j] ?? "") || !head.some((t) => labelCovers(t, label))) continue;
+    // 소절 끝까지 필드별로 나누고, 각 필드 안의 토큰 묶음별 구간 중 대상 획지에 해당하는 것만 모은다
+    let end = j;
+    while (end < lines.length && !/^\d+\.\d+\.?\s|^[ⅠⅡⅢⅣⅤ]\.|^Ⅲ\./.test(lines[end])) end++;
+    const fields = new Map<string, string[]>();
+    let field = "용도";
+    let tokens: string[] = [];
+    let tokenRun = false;
+    for (let k = j; k < end; k++) {
+      const l = lines[k];
+      const f = l.match(FIELD);
+      if (f && !/^및$|^층\s*수$/.test(l)) { field = f[1].replace(/\s+/g, "").replace(/^높이.*/, "높이"); tokens = []; tokenRun = false; continue; }
+      if (/^및$|^층\s*수$/.test(l)) continue;
+      if (TOKEN_LINE.test(l)) { if (!tokenRun) tokens = []; tokens.push(l); tokenRun = true; continue; }
+      tokenRun = false;
+      if (tokens.length && !tokens.some((t) => labelCovers(t, label))) continue;
+      fields.set(field, [...(fields.get(field) ?? []), l]);
+    }
+    const get = (f: string) => (fields.get(f) ?? []).join(" ").replace(/\s+/g, " ").trim() || null;
+    const bcrT = get("건폐율"), farT = get("용적률");
+    const bcr = bcrT?.match(/([\d.]+)\s*%\s*이하/);
+    const far = farT?.match(/([\d,]+(?:\.\d+)?)\s*%\s*이하/);
+    const useText = get("용도");
+    const rule: BuildingRule = {
+      label, use: null, useText: useText ? `용도 ${useText}` : null,
+      bcr: bcr ? Number(bcr[1]) : null, far: far ? num(far[1]) : null,
+      height: get("높이"), setback: get("건축선"),
+      lines: [lines[i], ...(bcrT ? [`건폐율 ${bcrT}`] : []), ...(farT ? [`용적률 ${farT}`] : [])],
+    };
+    if (rule.bcr !== null || rule.far !== null) return rule;
+  }
+  return null;
 }
