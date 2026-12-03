@@ -30,7 +30,7 @@ describe("상세 개요표 (실무 양식)", () => {
   it("템플릿 양식(병합 포함)을 유지한 채 대안마다 시트를 만든다", async () => {
     const sheets = [buildDetailedOverview(project, result), { ...buildDetailedOverview(project, result), name: "오피스텔 400" }];
     const res = await POST(new Request("http://x/api/export/overview", { method: "POST", body: JSON.stringify({ sheets }) }) as never);
-    expect(res.status).toBe(200);
+    if (res.status !== 200) throw new Error("export failed: " + await res.text());
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await res.arrayBuffer());
     expect(wb.worksheets.map((w) => w.name)).toEqual(["오피스텔 기본", "오피스텔 400"]);
