@@ -1117,7 +1117,7 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
       const cands = [...(planOk ? [{ label: "계획 최고높이", aboveGround: h!.params!.maxHeight as number }] : []), ...limits.filter((l) => l.aboveGround !== null)] as Array<{ label: string; aboveGround: number }>;
       const gov = cands.length ? cands.reduce((a, b) => (b.aboveGround < a.aboveGround ? b : a)) : null;
       const lines = limits.map((l) => l.freeUpTo !== undefined && l.aboveGround === null
-        ? `· ${l.label}${l.base ? ` (${l.base})` : ""}: 지상 ${l.freeUpTo}m까지 제한 없음 — ${l.detail}`
+        ? `· ${l.label}${l.base ? ` (${l.base})` : ""}: 지상 ${l.freeUpTo}m 이하는 표면높이와 관계없이 건축 가능(법 제10조②)`
         : `· ${l.label}: ${l.aboveGround !== null ? `지상 ${l.aboveGround}m 이하` : "지상 높이 미산정"} — ${l.detail}`);
       const free = limits.filter((l) => l.freeUpTo !== undefined && l.aboveGround === null).map((l) => l.freeUpTo!);
       const freeMin = free.length ? Math.min(...free) : null;
@@ -1132,7 +1132,7 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
       put({
         id: "plan.height",
         content: [
-          gov ? `**${/대공|비행/.test(gov.label) ? "고도제한" : "최고높이"}: 지상 ${gov.aboveGround}m 이하** (${gov.label})` : freeMin !== null ? `**고도제한: 지상 ${freeMin}m(약 ${Math.floor(freeMin / 3.2)}층)까지 없음** — 그 위로 올릴 때만 검토` : "**고도제한: 지상 높이 미산정**",
+          gov ? `**${/대공|비행/.test(gov.label) ? "고도제한" : "최고높이"}: 지상 ${gov.aboveGround}m 이하** (${gov.label})` : freeMin !== null ? `**고도제한: 지상 ${freeMin}m(약 ${Math.floor(freeMin / 3.2)}층) 이하는 걸리지 않음** — ${freeMin}m 넘게 지을 때만 표면높이 확인·관할부대 협의` : "**고도제한: 지상 높이 미산정**",
           ...head.filter((l) => !/^\*\*(고도제한|최고높이)/.test(l)), ...lines].join("\n"),
         note: [h?.note, "대공방어협조구역은 위탁고도 초과 시 관할부대 협의(법 제13조) · 지반고는 DEM 추정값(±수 m)"].filter(Boolean).join(" · "),
         status: h && ["verified", "user"].includes(h.status) && allVerified ? h.status : h?.status ?? "candidate",
