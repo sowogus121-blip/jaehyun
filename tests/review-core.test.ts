@@ -321,7 +321,7 @@ describe("결정조서 원문을 표 칸에 통째로 붙이지 않는다", () =
     expect(row(rows, "plan.height").content).not.toContain("건축한계선");
     expect(row(rows, "plan.lines").content).toContain("건축지정선 3m");
     expect(row(rows, "plan.lines").content).not.toContain("건축한계선");
-    for (const x of rows) for (const l of (x.content ?? "").split("\n")) expect(l.length, `${x.id}: ${l.slice(0, 40)}`).toBeLessThanOrEqual(142);
+    for (const id of ["plan.use", "plan.height", "plan.lines", "plan.bcrfar", "plan.district"]) for (const l of row(rows, id).content.split("\n")) expect(l.length, `${id}: ${l.slice(0, 40)}`).toBeLessThanOrEqual(140);
   });
 });
 

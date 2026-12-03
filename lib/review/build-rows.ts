@@ -1255,31 +1255,22 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
 }
 
 /**
- * 표 '내용' 칸 정리: 원문을 통째로 붙이지 않는다 (원문은 근거 보기).
- * - 같은 줄 반복 제거
- * - 한 줄 140자 넘으면 문장 경계에서 자르고 '…' (전문은 sources 발췌에 있음)
- * - 한 행 최대 8줄
+ * 표 '내용' 칸 공통 정리: 같은 줄 반복 제거.
+ * (긴 줄을 기계적으로 자르면 뒤쪽 조건 — 예: '스프링클러 설치 시 적용 제외' — 이 사라지므로 자르지 않는다.
+ *  원문 나열 금지는 행마다 요약 함수로 처리하고 테스트로 고정)
  */
-export const CONTENT_LINE_MAX = 140;
 function tidyRow(row: ReviewRow): ReviewRow {
   if (!row.content) return row;
   const seen = new Set<string>();
   const lines: string[] = [];
   for (const raw of row.content.split("\n")) {
-    const l = raw.replace(/[ \t]+/g, " ").trimEnd();
-    const key = l.replace(/[\s·•∙\-]/g, "");
+    const key = raw.replace(/[\s·•∙\-]/g, "");
     if (key && seen.has(key)) continue;
     if (key) seen.add(key);
-    lines.push(l.length > CONTENT_LINE_MAX ? clip(l) : l);
+    lines.push(raw);
   }
-  const kept = lines.length > 8 ? [...lines.slice(0, 7), `… 외 ${lines.length - 7}줄 (근거 보기에서 원문)`] : lines;
-  const content = kept.join("\n");
+  const content = lines.join("\n");
   return content === row.content ? row : { ...row, content };
-}
-function clip(l: string): string {
-  const head = l.slice(0, CONTENT_LINE_MAX);
-  const cut = Math.max(head.lastIndexOf(". "), head.lastIndexOf(" · "), head.lastIndexOf(") "), head.lastIndexOf(", "));
-  return (cut > 60 ? head.slice(0, cut + 1) : head).trimEnd() + " …";
 }
 
 /** 채광·인동거리: 대상지 용도지역에 해당하는 것만. 일반·중심상업지역 공동주택은 건축법 제61조제2항 적용 제외. */
