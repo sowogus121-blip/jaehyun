@@ -7,9 +7,9 @@ import { FEASIBILITY_LABEL, summaryRows, type ScenarioResult } from "@/lib/massi
 import { citeLine, fmtNum, offTopicArticle, resolveHighlights } from "@/lib/report/format";
 import type { ExportBody } from "@/lib/report/export-types";
 import { buildDetailedOverview, parkingRuleText } from "@/lib/report/detailed-overview";
-import { LegalTable } from "./LegalView";
+import { Fold, LegalTable } from "./LegalView";
 import { ComparisonTable, useResults } from "./MassingView";
-import { Marked, Panel, downloadBlob } from "./ui";
+import { Emph, Marked, Panel, downloadBlob } from "./ui";
 
 export function exportPayload(project: Project, results: ScenarioResult[], kind: ExportBody["kind"]): ExportBody {
   return {
@@ -30,6 +30,7 @@ export function OutputView({ project, notify }: { project: Project; notify: (msg
   const [withFormulas, setWithFormulas] = useState(true);
   const [appendixMode, setAppendixMode] = useState<"text" | "image">("text");
   const [scope, setScope] = useState<"all" | "selected">("all");
+  const [mode, setMode] = useState<"summary" | "full">("summary");
   const shown = scope === "all" ? results : results.filter((r) => r.scenario.id === project.selectedScenarioId);
 
   const excel = async (kind: ExportBody["kind"]) => {
@@ -61,6 +62,10 @@ export function OutputView({ project, notify }: { project: Project; notify: (msg
         <button className="btn primary" disabled={busy !== null} onClick={() => excel("legal")}>{busy === "legal" ? "생성 중…" : "엑셀 법규검토표"}</button>
         <button className="btn primary" disabled={busy !== null} onClick={() => excel("summary")}>{busy === "summary" ? "생성 중…" : "엑셀 건축개요표"}</button>
         <button className="btn primary" disabled={busy !== null} onClick={detailed} title="실무 개요표 양식(설계개요·층별/용도별 면적·타입별 면적·전체사업 면적개요) · 대안별 시트 · 산식 포함: 시트 오른쪽 노란 칸(근생·주차 1대당 면적·전용률 등)을 바꾸면 전체 재계산">{busy === "detailed" ? "생성 중…" : "엑셀 규모검토 개요표 (산식)"}</button>
+        <div className="seg" role="group" aria-label="보고서 형식">
+          <button className={`btn ${mode === "summary" ? "on" : ""}`} onClick={() => setMode("summary")} title="핵심만 · 긴 내용은 접힘(▾ 자세히로 펼침), 인쇄도 접힌 그대로">요약본</button>
+          <button className={`btn ${mode === "full" ? "on" : ""}`} onClick={() => setMode("full")} title="모든 내용 펼침">상세본</button>
+        </div>
         <button className="btn primary" onClick={() => window.print()}>PDF 검토보고서 (인쇄)</button>
         <button className="btn" onClick={backup}>프로젝트 JSON 백업</button>
         <span className="sep" />
@@ -71,7 +76,7 @@ export function OutputView({ project, notify }: { project: Project; notify: (msg
         <select value={scope} onChange={(e: { target: { value: string } }) => setScope(e.target.value as "all" | "selected")}><option value="all">전체 대안</option><option value="selected">선택 대안만</option></select>
       </div>
     </Panel>
-    <div className="report-preview"><Report project={project} results={shown} withAppendix={withAppendix} withFormulas={withFormulas} appendixMode={appendixMode} /></div>
+    <div className="report-preview"><Report project={project} results={shown} withAppendix={withAppendix} withFormulas={withFormulas} appendixMode={appendixMode} summary={mode === "summary"} /></div>
   </div>;
 }
 
@@ -96,12 +101,15 @@ function collectSources(rows: ReviewRow[]) {
   return [...seen.values()];
 }
 
-export function Report({ project, results, withAppendix, withFormulas, appendixMode = "text" }: { project: Project; results: ScenarioResult[]; withAppendix: boolean; withFormulas: boolean; appendixMode?: "text" | "image" }) {
+export function Report({ project, results, withAppendix, withFormulas, appendixMode = "text", summary = false }: { project: Project; results: ScenarioResult[]; withAppendix: boolean; withFormulas: boolean; appendixMode?: "text" | "image"; summary?: boolean }) {
   const address = project.review?.location?.parcelAddress || project.site.address;
   const siteZones = [...new Set((project.review?.landUse ?? []).filter((l) => l.category === "용도지역").map((l) => l.name))];
   const siteDesignations = [...(project.review?.landUse ?? []).map((l) => l.name), ...(project.review?.siteFacts?.designations ?? []).map((d) => d.name)];
   const sources = collectSources(project.rows);
-  const rows = project.rows.filter((r) => r.content.trim() || r.status !== "missing");
+  const allRows = project.rows.filter((r) => r.content.trim() || r.status !== "missing");
+  const key = allRows.find((r) => r.id === "summary.key");
+  // 요약본: 핵심 요약은 맨 위 상자로, 표에서는 '해당 없음' 행 생략
+  const rows = summary ? allRows.filter((r) => r.id !== "summary.key" && !/^(해당 없음|해당없음)/.test(r.content.trim())) : allRows;
   const date = new Date().toLocaleDateString("ko-KR");
   return <article className="report">
     <header className="report-head">
@@ -109,9 +117,19 @@ export function Report({ project, results, withAppendix, withFormulas, appendixM
       <h1>{project.name}</h1>
       <p>{address} · 검토일 {date}{project.reviewedAt ? ` · 공식자료 조회 ${new Date(project.reviewedAt).toLocaleDateString("ko-KR")}` : ""}</p>
     </header>
-    <section className="report-section">
+    {summary && <section className="report-section report-summary">
+      <h2>핵심 요약</h2>
+      {key && <div className="key-box">{key.content.split("\n").map((l, i) => <p key={i}><Emph text={l.replace(/^·\s*/, "").replace(/\s*\[→[^\]]*\]/g, "")} /></p>)}</div>}
+      {results.length > 0 && <table className="grid-table compact"><thead><tr><th>대안</th><th>판정</th><th>호수</th><th>규모</th><th>용적률</th><th>주차</th></tr></thead>
+        <tbody>{results.map((r) => <tr key={r.scenario.id}><td>{r.scenario.name}</td><td>{FEASIBILITY_LABEL[r.feasibility]}</td>
+          <td>{r.units > 0 ? `${r.units}${UNIT_WORD[r.scenario.use]}` : "—"}</td>
+          <td>{r.units > 0 ? `지하 ${r.floorsBelow}층 / 지상 ${r.floorsAbove}층` : "—"}</td>
+          <td>{r.units > 0 ? `${fmtNum(r.plannedFar)}%` : "—"}</td>
+          <td>{r.units > 0 ? `${r.parking.self + r.parking.mechanical}대${r.parking.mechanical ? ` (기계식 ${r.parking.mechanical})` : ""}` : "—"}</td></tr>)}</tbody></table>}
+    </section>}
+    <section className={`report-section ${summary ? "page-break" : ""}`}>
       <h2>1. 법규검토</h2>
-      <LegalTable rows={rows} print />
+      <LegalTable rows={rows} print fold={summary} />
       <p className="report-note">※ 붉은 글씨는 적용 수치. "원문 대조 필요"로 표시된 항목은 공식 원문으로 최종 확인이 필요한 후보값이며 규모 산정에 반영하지 않았습니다.</p>
     </section>
     <section className="report-section page-break">
@@ -122,9 +140,12 @@ export function Report({ project, results, withAppendix, withFormulas, appendixM
         {r.units > 0 && <table className="grid-table compact"><thead><tr><th>타입</th><th>전용(㎡)</th><th>{UNIT_WORD[r.scenario.use]}수</th><th>계약면적(㎡)</th></tr></thead>
           <tbody>{r.types.map((t) => <tr key={t.type.id}><td>{t.type.name}</td><td>{fmtNum(t.exclusive)}</td><td>{t.count}</td><td>{fmtNum(t.contractArea)}</td></tr>)}</tbody></table>}
         {(r.blockers.length + r.missing.length + r.conditions.length) > 0 && <ul className="report-list">
-          {r.blockers.map((x) => <li key={x}>불가: {x}</li>)}{r.missing.map((x) => <li key={x}>근거 필요: {x}</li>)}{r.conditions.map((x) => x.startsWith("검토요망") ? <li key={x} className="review">{x}</li> : <li key={x}>조건: {x}</li>)}
+          {r.blockers.map((x) => <li key={x}>불가: {summary ? <Fold text={x} keep={1} max={90} /> : x}</li>)}{r.missing.map((x) => <li key={x}>근거 필요: {x}</li>)}
+          {r.conditions.map((x) => <li key={x} className={x.startsWith("검토요망") ? "review" : undefined}>{x.startsWith("검토요망") ? "" : "조건: "}{summary ? <Fold text={x} keep={1} max={90} /> : x}</li>)}
         </ul>}
-        {withFormulas && r.formulas.length > 0 && <ol className="formulas">{r.formulas.map((f) => <li key={f}>{f}</li>)}</ol>}
+        {withFormulas && r.formulas.length > 0 && (summary
+          ? <details className="formulas-fold"><summary>계산식 보기 ({r.formulas.length}줄)</summary><ol className="formulas">{r.formulas.map((f) => <li key={f}>{f}</li>)}</ol></details>
+          : <ol className="formulas">{r.formulas.map((f) => <li key={f}>{f}</li>)}</ol>)}
       </div>)}
       <p className="report-note">※ 설계도서가 없는 상태의 개략 검토값입니다. 배치·일조·인동거리·소방활동공간 검토 후 변동될 수 있습니다.</p>
     </section>

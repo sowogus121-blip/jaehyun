@@ -417,3 +417,17 @@ strong.key { font-weight: 700; color: var(--ink, #111); }
 .fold-btn { display: inline-block; margin-top: 4px; padding: 1px 8px; border: 1px solid var(--line, #d8dde6); border-radius: 999px; background: transparent; color: #4a5a78; font-size: 11.5px; cursor: pointer; }
 .fold-btn:hover { background: #eef2f8; }
 .fold.open { background: #fafbfd; border-radius: 4px; }
+
+/* 결과 출력: 요약본 */
+.seg { display: inline-flex; gap: 0; }
+.seg .btn { border-radius: 0; }
+.seg .btn:first-child { border-radius: 6px 0 0 6px; }
+.seg .btn:last-child { border-radius: 0 6px 6px 0; }
+.seg .btn.on { background: #1f3a68; color: #fff; }
+.report-summary .key-box { border: 1px solid #d8dde6; border-left: 4px solid #1f3a68; border-radius: 6px; padding: 10px 14px; margin: 6px 0 12px; background: #fafbfd; }
+.report-summary .key-box p { margin: 3px 0; line-height: 1.5; }
+.formulas-fold summary { cursor: pointer; color: #4a5a78; font-size: 12px; margin: 4px 0; }
+@media print {
+  .fold-btn { display: none !important; }
+  .formulas-fold:not([open]) { display: none; }
+}
