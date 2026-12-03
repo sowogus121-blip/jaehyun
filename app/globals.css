@@ -431,3 +431,8 @@ strong.key { font-weight: 700; color: var(--ink, #111); }
   .fold-btn { display: none !important; }
   .formulas-fold:not([open]) { display: none; }
 }
+
+.rowfold-sum { font-weight: 600; color: #1d2a44; }
+.rowfold-detail { margin-top: 6px; padding: 8px 10px; background: #f6f8fb; border-radius: 6px; font-size: 12.5px; font-weight: 400; }
+.rowfold-note { margin: 6px 0 0; color: #5a6a86; }
+@media print { .rowfold-detail { display: none; } }
