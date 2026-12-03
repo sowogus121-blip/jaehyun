@@ -267,9 +267,9 @@ describe("역세권 경계 50m = 검토요망", () => {
   const addr = "서울특별시 금천구 독산동 151-10";
   const base = review({ address: addr, zone: "준공업지역", area: 900 });
   const r = { ...base, transit: { station: { name: "독산역", distance: 530, kind: "station" as const }, university: null, verdict: "outside" as const, basis: "독산역 역사 중심까지 직선 530m", checkedAt: "", errors: [] } };
-  it("530m는 경계로 보고 비고에 검토요망", () => {
+  it("530m는 경계지만 청년형 0.3대는 미적용(고령자형 가능)", () => {
     const rows = buildRows(site(addr), r);
-    expect(row(rows, "park.lh03").note).toMatch(/^검토요망/);
+    expect(row(rows, "park.lh03").note).toMatch(/500m 초과/);
     expect(row(rows, "park.lh03").params?.transitReview).toBe("review");
   });
   it("560m는 미충족", () => {
@@ -431,7 +431,7 @@ describe("상위계획 미반영이면 규모검토 보류", () => {
     const h = row(rows, "plan.height");
     expect(h.content).toContain("지상 138m");
     expect(h.content).toContain("지상 147.8m");
-    expect(h.content).toContain("적용 최고높이: 지상 120m");
+    expect(h.content).toContain("최고높이: 지상 120m 이하");
     expect(h.status).toBe("verified");
     expect(resolveParams(rows).maxHeight?.value).toBe(120);
   });
@@ -454,7 +454,7 @@ describe("상위계획 미반영이면 규모검토 보류", () => {
     r.ground = { elevation: 30, source: "DEM", url: "https://open-meteo.com" };
     r.eumDesignationText = "대공방어협조구역(위탁고도:해발100m(지반+건축+옥탑 등))";
     const rows = buildRows(site(addr), r);
-    expect(row(rows, "plan.height").content).toContain("적용 최고높이: 지상 70m");
+    expect(row(rows, "plan.height").content).toContain("고도제한: 지상 70m 이하");
     expect(row(rows, "plan.height").params?.maxHeight).toBe(70);
   });
 });

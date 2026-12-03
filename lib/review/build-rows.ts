@@ -1132,8 +1132,8 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
       put({
         id: "plan.height",
         content: [
-          gov ? `**고도제한: 지상 ${gov.aboveGround}m 이하** (${gov.label})` : freeMin !== null ? `**고도제한: 지상 ${freeMin}m(약 ${Math.floor(freeMin / 3.2)}층)까지 없음** — 그 위로 올릴 때만 검토` : "**고도제한: 지상 높이 미산정**",
-          ...head.filter((l) => !/^\*\*고도제한/.test(l)), ...lines].join("\n"),
+          gov ? `**${/대공|비행/.test(gov.label) ? "고도제한" : "최고높이"}: 지상 ${gov.aboveGround}m 이하** (${gov.label})` : freeMin !== null ? `**고도제한: 지상 ${freeMin}m(약 ${Math.floor(freeMin / 3.2)}층)까지 없음** — 그 위로 올릴 때만 검토` : "**고도제한: 지상 높이 미산정**",
+          ...head.filter((l) => !/^\*\*(고도제한|최고높이)/.test(l)), ...lines].join("\n"),
         note: [h?.note, "대공방어협조구역은 위탁고도 초과 시 관할부대 협의(법 제13조) · 지반고는 DEM 추정값(±수 m)"].filter(Boolean).join(" · "),
         status: h && ["verified", "user"].includes(h.status) && allVerified ? h.status : h?.status ?? "candidate",
         params: { ...(h?.params ?? {}), ...(gov ? { maxHeight: gov.aboveGround } : {}) },
