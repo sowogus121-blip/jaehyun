@@ -412,3 +412,8 @@ strong.key { font-weight: 700; color: var(--ink, #111); }
 .na-chip { border: 1px solid #dde2ea; background: #fff; border-radius: 999px; padding: 1px 9px; font-size: 12px; color: #556; cursor: pointer; }
 @media (max-width: 900px) { .rv-row { grid-template-columns: 1fr; } }
 .feas-hold { color: #8a5a00; background: #fff3d6; padding: 0 6px; border-radius: 4px; }
+
+/* 아코디언: 긴 내용은 앞 줄만, 나머지는 펼치기 */
+.fold-btn { display: inline-block; margin-top: 4px; padding: 1px 8px; border: 1px solid var(--line, #d8dde6); border-radius: 999px; background: transparent; color: #4a5a78; font-size: 11.5px; cursor: pointer; }
+.fold-btn:hover { background: #eef2f8; }
+.fold.open { background: #fafbfd; border-radius: 4px; }
