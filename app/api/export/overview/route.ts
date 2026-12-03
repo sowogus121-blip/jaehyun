@@ -38,6 +38,9 @@ export async function POST(request: NextRequest) {
     });
     wb.removeWorksheet(template.id);
     wb.calcProperties = { fullCalcOnLoad: true };
+    // 원본 양식의 창 위치(xWindow 28680 = 보조 모니터)가 남아 있으면 엑셀이 화면 밖에 창을 띄워 빈 화면만 보인다 → 기본 위치로
+    wb.views = [{ x: 0, y: 0, width: 20000, height: 12000, firstSheet: 0, activeTab: 0, visibility: "visible" }];
+    for (const w of wb.worksheets) w.views = [{ state: "normal", showGridLines: false, zoomScale: 55, zoomScaleNormal: 55, activeCell: "A1" } as ExcelJS.WorksheetView];
     const buffer = await wb.xlsx.writeBuffer();
     return new NextResponse(buffer as ArrayBuffer, {
       headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": "attachment; filename=overview.xlsx" },

@@ -41,6 +41,7 @@ describe("상세 개요표 (실무 양식)", () => {
     expect(JSON.stringify(ws.getCell("C30").value)).toContain("formula");
     // 미리보기에서도 값이 보이도록 산식 결과가 캐시값으로 들어간다
     expect((ws.getCell("C7").value as { result?: unknown }).result).toBe("서울특별시 금천구 독산동 151-10");
+    expect(wb.views[0].x).toBe(0); // 창이 화면 밖에 뜨지 않게
     expect((ws.getCell("AF47").value as { result?: unknown }).result).toBe("OK");
     expect((ws.model as unknown as { merges: string[] }).merges.length).toBeGreaterThan(50);
   });
