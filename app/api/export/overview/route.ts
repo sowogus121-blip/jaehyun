@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
       const model = template.model as unknown as Record<string, unknown>;
       ws.model = { ...model, mergeCells: model.merges, name } as unknown as typeof ws.model;
       ws.name = name;
-      ws.pageSetup = { ...template.pageSetup, printArea: "B2:AB71" };
+      ws.pageSetup = { ...template.pageSetup, printArea: "A1:AB68" };
       for (const [addr, value] of Object.entries(sheet.cells)) {
         const cell = ws.getCell(addr);
         cell.value = value === null ? null : value;

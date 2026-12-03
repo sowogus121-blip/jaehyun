@@ -76,6 +76,10 @@ export interface ScenarioResult {
   landscapeArea: number | null;
   exclusiveRatio: number;         // 전용률 (공동주택: 전용/공급, 오피스텔: 전용/계약)
   openSpaceRequired: boolean | null;
+  /** 주거복합 비주거(근생 등) 연면적 */
+  nonResidentialArea?: number;
+  /** 적용된 비주거 주차 기준 (시설면적 ㎡당 1대) */
+  nonResidentialSqmPerStall?: number;
 }
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -454,7 +458,7 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
     parking: { ratio: ratio ?? null, legal, special03, applied, self, mechanical, accessible, area: r2(parkingArea), mechanicalCap, nonResidential: nonResStalls },
     equipmentArea: r2(equipmentArea), basementNeeded: r2(basementNeeded), basementPlate: r2(basementPlate), floorsBelow,
     basementArea: r2(basementArea), totalFloorArea: r2(totalFloorArea),
-    plannedBcr: r2(plannedBcr), plannedFar: r2(plannedFar),
+    plannedBcr: r2(plannedBcr), plannedFar: r2(plannedFar), nonResidentialArea: r2(nonResArea), nonResidentialSqmPerStall: nonResSqm,
     landscapeArea: landscapeRatio !== undefined ? r2(A * landscapeRatio / 100) : null,
     exclusiveRatio: r2(exclusiveRatio), openSpaceRequired,
   };

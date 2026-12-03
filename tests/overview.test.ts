@@ -17,24 +17,28 @@ describe("상세 개요표 (실무 양식)", () => {
   } as unknown as ResolvedParams;
   const result = runScenario({ params, scenario: defaultScenario("officetel", "s1", { name: "오피스텔 기본" }), assumptions: DEFAULT_ASSUMPTIONS, site: project.site });
 
-  it("층별 면적 합계가 지상 연면적과 맞는다", () => {
+  it("양식 입력칸만 채운다 — 대지면적·용도·타입·층별 세대수", () => {
     const sheet = buildDetailedOverview(project, result);
-    expect(sheet.cells["C25"]).toBeCloseTo(result.aboveGroundArea, 1);
-    expect(Number(sheet.cells["Y30"])).toBeCloseTo(result.aboveGroundArea, 0);
-    expect(sheet.cells["AA30"]).toBe(result.units);
-    expect(sheet.cells["L29"]).toBe("지상1층");
+    expect(sheet.cells["AF8"]).toBeCloseTo(1093.6, 1);
+    expect(sheet.cells["AF9"]).toBe("오피스텔");
+    expect(sheet.cells["M42"]).toBe(result.units);
+    const floorSum = Array.from({ length: 20 }, (_, i) => Number(sheet.cells[`AA${10 + i}`] ?? 0)).reduce((a, b) => a + b, 0);
+    expect(floorSum).toBe(result.units);
+    expect(sheet.cells["Y30"]).toBeUndefined(); // 면적은 양식 산식이 계산
   });
 
   it("템플릿 양식(병합 포함)을 유지한 채 대안마다 시트를 만든다", async () => {
     const sheets = [buildDetailedOverview(project, result), { ...buildDetailedOverview(project, result), name: "오피스텔 400" }];
     const res = await POST(new Request("http://x/api/export/overview", { method: "POST", body: JSON.stringify({ sheets }) }) as never);
-    expect(res.status).toBe(200);
+    if (res.status !== 200) throw new Error("export failed: " + await res.text());
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await res.arrayBuffer());
     expect(wb.worksheets.map((w) => w.name)).toEqual(["오피스텔 기본", "오피스텔 400"]);
     const ws = wb.worksheets[0];
     expect(String(ws.getCell("B5").value)).toContain("공 사 명");
-    expect(ws.getCell("C7").value).toBe("서울특별시 금천구 독산동 151-10");
+    expect(ws.getCell("AF6").value).toBe("서울특별시 금천구 독산동 151-10");
+    expect(JSON.stringify(ws.getCell("C7").value)).toContain("AF$6"); // 설계개요는 입력칸을 참조하는 산식
+    expect(JSON.stringify(ws.getCell("C30").value)).toContain("formula");
     expect((ws.model as unknown as { merges: string[] }).merges.length).toBeGreaterThan(50);
   });
 });
