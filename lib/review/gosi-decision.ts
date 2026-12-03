@@ -69,6 +69,12 @@ export function findParcelBlock(text: string, place: string, lot: string): Parce
       return { label, block, lot: hoek, area: num(area2 ?? area1), line };
     }
   }
+  // 한 줄: "C-4-3 고등동 336-2대 1,079.2" (영문 획지 + 지번(지목) + 면적)
+  const row2 = new RegExp(`^(?:(?:기정|변경|신설)\\s+)?([A-Z]{1,2}(?:-?\\d{1,3})(?:-\\d{1,3}){0,2})\\s+${place}\\s*(산?\\s?\\d+(?:-\\d+)?)[가-힣]?\\s+${AREA}`);
+  for (const line of lines) {
+    const m = line.match(row2);
+    if (m && lotMatches(m[2], lot)) return { label: m[1], block: null, lot: m[1], area: num(m[3]), line };
+  }
   return findParcelBlockCells(lines, place, lot);
 }
 
@@ -81,6 +87,7 @@ const CELL_LABEL = /^(?:[A-Z]{1,2}(?:-?\d{1,3})(?:-\d{1,3}){0,2}|[가-힣]{1,6}\
  * 지번 줄(지목 한 글자 붙을 수 있음) 바로 앞의 획지 토큰을 찾는다.
  */
 function findParcelBlockCells(lines: string[], place: string, lot: string): ParcelBlock | null {
+  lines = normalizeCells(lines);
   const lotRe = new RegExp(`^${place}\\s*(산?\\s?\\d+(?:-\\d+)?)\\s?[가-힣]?$`);
   for (let i = 0; i < lines.length; i++) {
     const m = lines[i].match(lotRe);
@@ -171,7 +178,35 @@ const TOKEN_LINE = /^[A-Z]{1,2}(?:-?\d{1,3}(?:-\d{1,3}){0,2})?(?:\s*[~∼～]\s*
 const FIELD = /^(용\s*도|건\s*폐\s*율|용\s*적\s*률|높\s*이(?:\s*및)?(?:\s*층\s*수)?|높\s*이|배\s*치|형\s*태|색\s*채|건\s*축\s*선|공공보행통로|공개공지|대지안의\s*공지|대지의\s*분할|기타사항|및|층\s*수)$/;
 
 /** 표 셀이 한 줄씩 끊긴 건축물 결정조서에서 영문 획지(C-4-3 등)의 결정내용을 읽는다. */
-function findBuildingRuleCells(lines: string[], label: string): BuildingRule | null {
+function normalizeCells(src: string[]): string[] {
+  const out: string[] = [];
+  const FIELD_HEAD = /^(용\s?도|건\s?폐\s?율|용\s?적\s?률|높\s?이\s?및\s?층\s?수|배\s?치|형\s?태|색\s?채|건\s?축\s?선|공공보행통로|공개공지|대지안의\s?공지|대지의\s?분할|기타사항)\s+(.+)$/;
+  const TOKEN_HEAD = /^([A-Z]{1,2}(?:-?\d{1,3}(?:-\d{1,3}){0,2})?(?:\s*[~∼～]\s*[A-Z]{1,2}-?\d{1,3})?)\s+(.+)$/;
+  const lines = src.filter((l) => !/^--\s*\d+\s*of\s*\d+\s*--$|^-\s*\d+\s*-$|^구분\s*도면$|^번호$|^위\s*치$|^\(가구번호\)\s*구\s*분\s*계\s*획\s*내\s*용$|^[ⅠⅡⅢⅣⅤ]\.\s/.test(l));
+  for (let i = 0; i < lines.length; i++) {
+    let l = lines[i];
+    // "C-2 ~" + "C-7" → "C-2 ~ C-7"
+    while (/[~∼～]$/.test(l) && i + 1 < lines.length) l = `${l} ${lines[++i]}`;
+    // 한 글자씩 끊긴 머리 ("용" / "도")
+    if (/^[가-힣]$/.test(l) && /^[가-힣]$/.test(lines[i + 1] ?? "")) { l = `${l} ${lines[++i]}`; }
+    l = l.replace(/^기정\s*-\s*/, "").trim();
+    if (!l || l === "-" && out.length && /^기정$/.test(out[out.length - 1])) continue;
+    const pieces: string[] = [];
+    let rest = l;
+    for (let guard = 0; guard < 3; guard++) {
+      const f = rest.match(FIELD_HEAD);
+      if (f && /^[∙·•\-]|^[A-Z]{1,2}(?:-?\d|\s|$)/.test(f[2]) && !/^용\s?도\s+[A-Z]{1,2}\d{0,2}$/.test(rest)) { pieces.push(f[1]); rest = f[2]; continue; }
+      const t = rest.match(TOKEN_HEAD);
+      if (t && /^[∙·•\-]|^[A-Z]{1,2}-?\d/.test(t[2]) && !/^[A-Z]{1,2}\d+$/.test(t[1] + t[2])) { pieces.push(t[1]); rest = t[2]; continue; }
+      break;
+    }
+    out.push(...pieces, rest);
+  }
+  return out;
+}
+
+function findBuildingRuleCells(rawLines: string[], label: string): BuildingRule | null {
+  const lines = normalizeCells(rawLines);
   for (let i = 0; i < lines.length; i++) {
     if (!/^\d+\.\d+\.?\s/.test(lines[i])) continue;
     // 소절 머리: 토큰 줄 묶음이 '용 도' 앞에 나오고 그중 하나가 대상 획지를 포함
@@ -184,7 +219,7 @@ function findBuildingRuleCells(lines: string[], label: string): BuildingRule | n
     if (!/^용\s*도$/.test(lines[j] ?? "") || !head.some((t) => labelCovers(t, label))) continue;
     // 소절 끝까지 필드별로 나누고, 각 필드 안의 토큰 묶음별 구간 중 대상 획지에 해당하는 것만 모은다
     let end = j;
-    while (end < lines.length && !/^\d+\.\d+\.?\s|^[ⅠⅡⅢⅣⅤ]\.|^Ⅲ\./.test(lines[end])) end++;
+    while (end < lines.length && !/^\d+\.\d+\.?\s|^\d+\.\s|^□/.test(lines[end])) end++;
     const fields = new Map<string, string[]>();
     let field = "용도";
     let tokens: string[] = [];
