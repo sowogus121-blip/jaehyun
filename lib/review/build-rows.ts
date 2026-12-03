@@ -853,7 +853,11 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
   // ── 검증 근거 라이브러리 (우선 적용) ──
   const libRows = new Set<string>();
   for (const entry of matchLibrary(ctx)) {
-    for (const patch of entry.rows(ctx)) { applyPatch(rows, patch, entry.title); libRows.add(patch.id); }
+    for (const patch of entry.rows(ctx)) {
+      // 지역·지구(zone.*) 보강은 토지이용계획에서 해당 지역·지구가 실제로 검출된 경우에만
+      if (patch.id.startsWith("zone.") && !rows.has(patch.id)) continue;
+      applyPatch(rows, patch, entry.title); libRows.add(patch.id);
+    }
   }
   // ── 서울 지구단위계획: 서울도시공간포털 획지 결정내용 (모든 서울 지구단위계획구역 필지 자동 적용) ──
   if (review?.seoulDistrictPlan) {

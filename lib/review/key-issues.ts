@@ -55,7 +55,7 @@ export function keyIssuesRow(rows: Map<string, ReviewRow>): ReviewRow | null {
   // 3. LH 0.3대 특례
   if (p.lhParking03 && p.lhParking03 !== "prohibited") {
     const tr = p.transitReview;
-    items.push(`LH 0.3대 특례: 청년·고령자형 · 전용 ${p.lhParking03MaxArea ?? 30}㎡ 미만 세대만 · 청년형은 역/대학 500m ${tr === "within" ? "충족" : tr === "review" ? "경계(검토요망)" : "미충족"} · LH 선정심의·허가권자 협의 조건부 [→ 주차/LH 0.3대 특례]`);
+    items.push(`LH 0.3대 특례: 청년·고령자형 · 전용 ${p.lhParking03MaxArea ?? 30}㎡ 미만 세대만 · 청년형은 역/대학 500m ${tr === "within" ? "충족" : tr === "review" ? "경계(검토요망)" : "미충족 → 고령자형(입지 제한 없음)으로만 가능"} · LH 선정심의·허가권자 협의 조건부 [→ 주차/LH 0.3대 특례]`);
     cite("park.lh03");
   }
 
