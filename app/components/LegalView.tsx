@@ -187,6 +187,24 @@ function ChecklistPanel({ project, refreshing, onRefresh, onJump }: { project: P
 
 const SECTION_LABEL: Record<ReviewRow["section"], string> = { site: "대지 현황", planning: "도시계획·상위계획", building: "건축", parking: "주차", lh: "LH 기준", extra: "추가 검토" };
 const SECTION_ORDER: ReviewRow["section"][] = ["site", "planning", "building", "parking", "lh", "extra"];
+/** 긴 내용은 앞 줄만 보이고 나머지는 접어 둔다 (아코디언) */
+function Fold({ text, keep = 2, max = 180 }: { text: string; keep?: number; max?: number }) {
+  const [open, setOpen] = useState(false);
+  const lines = text.split("\n");
+  const headLines = lines.slice(0, keep);
+  const head = headLines.join("\n");
+  const long = lines.length > keep || head.length > max;
+  if (!long) return <Emph text={text} />;
+  const headShown = head.length > max ? head.slice(0, max).replace(/\s\S*$/, "") + " …" : head;
+  const more = lines.length - keep;
+  return <div className={`fold ${open ? "open" : ""}`}>
+    <Emph text={open ? text : headShown} />
+    <button type="button" className="fold-btn" onClick={(e) => { e.stopPropagation(); setOpen(!open); }}>
+      {open ? "▴ 접기" : `▾ 자세히${more > 0 ? ` (${more}줄)` : ""}`}
+    </button>
+  </div>;
+}
+
 const notApplicable = (r: ReviewRow) => r.status !== "missing" && /^(해당 없음|해당없음)|비적용\s*\(|^[^\n]{0,20}:\s*정북일조 사선 비적용/.test(r.content);
 
 /** 화면용 법규검토표: 구간별 카드 · 내용 중심 · 근거는 작게 · 해당 없는 항목은 한 줄로 */
@@ -205,11 +223,11 @@ function ReviewList({ rows, selected, onSelect }: { rows: ReviewRow[]; selected:
           return <div key={row.id} className={`rv-row st-${row.status} ${selected === row.id ? "selected" : ""} ${review ? "rv-review" : ""}`} onClick={() => onSelect(row)}>
             <div className="rv-label"><i className={`dot d-${row.status}`} title={STATUS_LABEL[row.status]} />{row.sub ? <><small>{row.group}</small>{row.sub}</> : row.group}</div>
             <div className="rv-body">
-              <div className={`rv-content ${selected === row.id || row.id === "summary.key" ? "" : "clamp"}`}><Emph text={row.content || (row.missing ? `근거 누락: ${row.missing}` : "")} /></div>
+              <div className="rv-content">{row.id === "summary.key" ? <Emph text={row.content} /> : <Fold text={row.content || (row.missing ? `근거 누락: ${row.missing}` : "")} />}</div>
               {(row.law || note) && <div className="rv-meta">
                 {review && <span className="review-flag">검토요망</span>}
                 {row.law && <span className="rv-law">{prettyArticle(row.law).split("\n")[0]}</span>}
-                {note && <span className="rv-note">{note}</span>}
+                {note && <span className="rv-note">{note.length > 90 ? <Fold text={note} keep={1} max={90} /> : note}</span>}
               </div>}
             </div>
           </div>;
@@ -244,9 +262,9 @@ export function LegalTable({ rows, selected, onSelect, print = false }: { rows: 
           {!row.sub && <th colSpan={2} className="g">{row.group}</th>}
           {row.sub && !continued && <th rowSpan={span} className="g">{row.group}</th>}
           {row.sub && <th className="g sub">{row.sub}</th>}
-          <td className="content"><div className={selected === row.id || print ? "" : "clamp"}><Emph text={content} /></div></td>
+          <td className="content">{print || row.id === "summary.key" ? <Emph text={content} /> : <Fold text={content} />}</td>
           <td className="law">{prettyArticle(row.law).split("\n").map((l, k) => <span className="line" key={k}>{l}</span>)}</td>
-          <td className="note"><div className={selected === row.id || print ? "" : "clamp"}>{/^(불가:[^·]*·\s*)?검토요망/.test(row.note) && <span className="review-flag">검토요망</span>} <Emph text={row.note} /></div>{print && row.status === "candidate" && <span className="line flag">※ 원문 대조 필요</span>}</td>
+          <td className="note"><div>{/^(불가:[^·]*·\s*)?검토요망/.test(row.note) && <span className="review-flag">검토요망</span>} {print ? <Emph text={row.note} /> : <Fold text={row.note} keep={1} max={90} />}</div>{print && row.status === "candidate" && <span className="line flag">※ 원문 대조 필요</span>}</td>
           {!print && <td className="status"><StatusChip status={row.status} compact />{row.sources.length > 0 && <small>{row.sources.length}건</small>}{row.edited && <small className="edited">수정</small>}</td>}
         </tr>;
       })}
