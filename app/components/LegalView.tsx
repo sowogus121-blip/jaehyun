@@ -8,6 +8,7 @@ import { NUMERIC_PARAMS, PARAM_LABEL, VERDICT_PARAMS, resolveParams } from "@/li
 import { lookupHint, officialLinks } from "@/lib/review/lookup-hints";
 import { buildChecklist, checklistSummary, CHECK_LABEL, sourceStatuses, type SourceState } from "@/lib/review/checklist";
 import { citeLine, prettyArticle } from "@/lib/report/format";
+import { rowSummary } from "@/lib/review/row-summary";
 import { findMetroOrdinanceRules, findMetroOrdinanceSource } from "@/lib/metro-ordinance-catalog";
 import { findLhGuidelines, findMetroAnnexRecords } from "@/lib/metro-annex-lh-catalog";
 import { findDistrictPlanEvidence } from "@/lib/district-plan-sources";
@@ -205,6 +206,20 @@ export function Fold({ text, keep = 2, max = 180 }: { text: string; keep?: numbe
   </div>;
 }
 
+/** 요약본: 행별 결론 한 줄만, 구체 내용·비고는 ▾ 자세히 */
+export function RowFold({ row, withNote = true }: { row: ReviewRow; withNote?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const full = row.content || (row.missing ? `근거 누락: ${row.missing}` : "");
+  const sum = rowSummary(row);
+  const note = row.note.replace(/^검토요망:\s*/, "");
+  const hasMore = full.replace(/[\s·*]/g, "") !== sum.replace(/[\s·*]/g, "") || (withNote && !!note);
+  return <div className={`rowfold ${open ? "open" : ""}`}>
+    <div className="rowfold-sum">{sum}</div>
+    {hasMore && <button type="button" className="fold-btn" onClick={(e) => { e.stopPropagation(); setOpen(!open); }}>{open ? "▴ 접기" : "▾ 자세히"}</button>}
+    {open && <div className="rowfold-detail"><Emph text={full} />{withNote && note && <p className="rowfold-note">비고: <Emph text={note} /></p>}</div>}
+  </div>;
+}
+
 const notApplicable = (r: ReviewRow) => r.status !== "missing" && /^(해당 없음|해당없음)|비적용\s*\(|^[^\n]{0,20}:\s*정북일조 사선 비적용/.test(r.content);
 
 /** 화면용 법규검토표: 구간별 카드 · 내용 중심 · 근거는 작게 · 해당 없는 항목은 한 줄로 */
@@ -219,15 +234,13 @@ function ReviewList({ rows, selected, onSelect }: { rows: ReviewRow[]; selected:
         <h3>{SECTION_LABEL[sec]}</h3>
         {shown.map((row) => {
           const review = /검토요망/.test(row.note);
-          const note = row.note.replace(/^검토요망:\s*/, "");
           return <div key={row.id} className={`rv-row st-${row.status} ${selected === row.id ? "selected" : ""} ${review ? "rv-review" : ""}`} onClick={() => onSelect(row)}>
             <div className="rv-label"><i className={`dot d-${row.status}`} title={STATUS_LABEL[row.status]} />{row.sub ? <><small>{row.group}</small>{row.sub}</> : row.group}</div>
             <div className="rv-body">
-              <div className="rv-content">{row.id === "summary.key" ? <Emph text={row.content} /> : <Fold text={row.content || (row.missing ? `근거 누락: ${row.missing}` : "")} />}</div>
-              {(row.law || note) && <div className="rv-meta">
+              <div className="rv-content">{row.id === "summary.key" ? <Emph text={row.content} /> : <RowFold row={row} />}</div>
+              {(row.law || review) && <div className="rv-meta">
                 {review && <span className="review-flag">검토요망</span>}
                 {row.law && <span className="rv-law">{prettyArticle(row.law).split("\n")[0]}</span>}
-                {note && <span className="rv-note">{note.length > 90 ? <Fold text={note} keep={1} max={90} /> : note}</span>}
               </div>}
             </div>
           </div>;
@@ -262,9 +275,9 @@ export function LegalTable({ rows, selected, onSelect, print = false, fold = fal
           {!row.sub && <th colSpan={2} className="g">{row.group}</th>}
           {row.sub && !continued && <th rowSpan={span} className="g">{row.group}</th>}
           {row.sub && <th className="g sub">{row.sub}</th>}
-          <td className="content">{(print && !fold) || row.id === "summary.key" ? <Emph text={content} /> : <Fold text={content} />}</td>
+          <td className="content">{row.id === "summary.key" || (print && !fold) ? <Emph text={content} /> : <RowFold row={row} />}</td>
           <td className="law">{prettyArticle(row.law).split("\n").map((l, k) => <span className="line" key={k}>{l}</span>)}</td>
-          <td className="note"><div>{/^(불가:[^·]*·\s*)?검토요망/.test(row.note) && <span className="review-flag">검토요망</span>} {print && !fold ? <Emph text={row.note} /> : <Fold text={row.note} keep={1} max={90} />}</div>{print && row.status === "candidate" && <span className="line flag">※ 원문 대조 필요</span>}</td>
+          <td className="note"><div>{/^(불가:[^·]*·\s*)?검토요망/.test(row.note) && <span className="review-flag">검토요망</span>} {print && !fold ? <Emph text={row.note} /> : null}</div>{print && row.status === "candidate" && <span className="line flag">※ 원문 대조 필요</span>}</td>
           {!print && <td className="status"><StatusChip status={row.status} compact />{row.sources.length > 0 && <small>{row.sources.length}건</small>}{row.edited && <small className="edited">수정</small>}</td>}
         </tr>;
       })}
