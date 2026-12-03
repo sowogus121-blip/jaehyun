@@ -9,7 +9,7 @@
  * - 같은 법 시행령 제13조제4항·법 제13조제2항제2호: 대공방어협조구역은 고시 높이(위탁고도) 이상 건축 시 협의
  * 지반고는 수치표고모델(Copernicus DEM 90m) 추정값이라 ±수 m 오차가 있다.
  */
-export interface AirBase { id: string; name: string; lat: number; lon: number; basicEndElev: number; centerlineMaxElev: number; source: string; sourceUrl: string }
+export interface AirBase { id: string; name: string; lat: number; lon: number; basicEndElev: number | null; centerlineMaxElev: number | null; source: string; sourceUrl: string }
 
 /** 항공정보간행물(AIP) 활주로 표고 — 기본표면 양끝 표고는 활주로 시단 표고 중 낮은 값(보수적) */
 export const AIR_BASES: AirBase[] = [
@@ -20,6 +20,9 @@ export const AIR_BASES: AirBase[] = [
     source: "국토교통부 항공정보간행물(AIP) RKSM AD 2.12 (2026-02-18 AIRAC)",
     sourceUrl: "https://aim.koca.go.kr/eaipPub/Package/2026-02-18-AIRAC/html/eAIP/KR-AD-2.RKSM-en-GB.html",
   },
+  // 공개 AIP에 활주로 표고가 없는 군 비행장: 가장 가까운 기지 '이름·거리' 표시용 (표면높이 계산에는 쓰지 않음)
+  { id: "RKSW", name: "수원비행장(공군 제10전투비행단)", lat: 37.2394, lon: 127.0070, basicEndElev: null, centerlineMaxElev: null, source: "기지 위치(명칭 표시용)", sourceUrl: "" },
+  { id: "RKSO", name: "오산비행장(K-55)", lat: 37.0906, lon: 127.0297, basicEndElev: null, centerlineMaxElev: null, source: "기지 위치(명칭 표시용)", sourceUrl: "" },
   {
     id: "RKTU", name: "청주공항(공군 제17전투비행단)", lat: 36.7164, lon: 127.4992,
     basicEndElev: 50.6, centerlineMaxElev: 58.4, // RWY06L THR 50.6m · RWY24L THR 58.357m
@@ -71,21 +74,22 @@ export function nearestAirBase(site: { lat: number; lon: number }): AirBase | nu
   return b && b.d < 25000 ? b.x : null;
 }
 
-export interface HeightLimit { label: string; aboveGround: number | null; detail: string; verified: boolean }
+export interface HeightLimit { label: string; aboveGround: number | null; detail: string; verified: boolean; /** 표면높이와 무관하게 지어도 되는 지상 높이(법 제10조②) */ freeUpTo?: number; base?: string }
 
 export function flightSafetyLimit(fs: { zone: number; kind: string }, site: { lat: number; lon: number } | null, ground: number | null): HeightLimit {
   const floor45 = (fs.kind === "전술" && [3, 5, 6].includes(fs.zone)) || (fs.kind === "지원" && [4, 5].includes(fs.zone));
   const label = `비행안전 제${fs.zone}구역(${fs.kind})`;
   const near = site ? nearestAirBase(site) : null;
   let surface: number | null = null, how = "";
-  if (fs.kind === "전술" && fs.zone === 3 && near) { surface = near.basicEndElev + 152; how = `접근수평표면 = 기본표면 끝 표고 ${near.basicEndElev}m + 152m = 해발 ${round(surface)}m (${near.name})`; }
-  if (fs.kind === "전술" && fs.zone === 5 && near) { surface = near.centerlineMaxElev + 45; how = `내부수평표면 = 기본표면 중심선 최고 ${near.centerlineMaxElev}m + 45m = 해발 ${round(surface)}m (${near.name})`; }
+  const dist = near && site ? ` 약 ${(distanceM(site, near) / 1000).toFixed(1)}km` : "";
+  if (fs.kind === "전술" && fs.zone === 3 && near && near.basicEndElev !== null) { surface = near.basicEndElev + 152; how = `접근수평표면 = 기본표면 끝 표고 ${near.basicEndElev}m + 152m = 해발 ${round(surface)}m (${near.name})`; }
+  if (fs.kind === "전술" && fs.zone === 5 && near && near.centerlineMaxElev !== null) { surface = near.centerlineMaxElev + 45; how = `내부수평표면 = 기본표면 중심선 최고 ${near.centerlineMaxElev}m + 45m = 해발 ${round(surface)}m (${near.name})`; }
   if (surface !== null && ground !== null) {
     const byS = surface - ground;
     const h = floor45 ? Math.max(byS, 45) : byS;
-    return { label, aboveGround: round(h), detail: `${how} − 지반고 ${round(ground)}m = 지상 ${round(byS)}m${floor45 && byS < 45 ? " → 지상 45m까지는 허용(법 제10조②)" : ""}`, verified: true };
+    return { label, aboveGround: round(h), detail: `${how} − 지반고 ${round(ground)}m = 지상 ${round(byS)}m${floor45 && byS < 45 ? " → 지상 45m까지는 허용(법 제10조②)" : ""}`, verified: true, base: near ? `${near.name}${dist}` : undefined };
   }
-  if (floor45) return { label, aboveGround: null, detail: `지상 45m까지는 표면높이와 무관하게 허용(법 제10조②) · 45m 초과분은 ${near ? near.name : "해당 기지"} 표면높이와 비교`, verified: false };
+  if (floor45) return { label, aboveGround: null, freeUpTo: 45, base: near ? `${near.name}${dist}` : undefined, detail: `45m 넘으면 ${near ? near.name : "해당 기지"} 표면높이 계산·관할부대 협의`, verified: true };
   return { label, aboveGround: null, detail: "표면높이 이하로 건축(법 제10조①2) — 기지 활주로 기준 거리·경사로 산정", verified: false };
 }
 
