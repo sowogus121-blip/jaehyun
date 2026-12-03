@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import ExcelJS from "exceljs";
+import JSZip from "jszip";
 import { OVERVIEW_TEMPLATE_BASE64 } from "../../../../lib/templates/overview-template";
 import type { OverviewSheet } from "../../../../lib/report/detailed-overview";
 import { FormulaEvaluator, type Scalar } from "../../../../lib/report/formula-eval";
@@ -41,7 +42,7 @@ export async function POST(request: NextRequest) {
     // 원본 양식의 창 위치(xWindow 28680 = 보조 모니터)가 남아 있으면 엑셀이 화면 밖에 창을 띄워 빈 화면만 보인다 → 기본 위치로
     wb.views = [{ x: 0, y: 0, width: 20000, height: 12000, firstSheet: 0, activeTab: 0, visibility: "visible" }];
     for (const w of wb.worksheets) w.views = [{ state: "normal", showGridLines: false, zoomScale: 55, zoomScaleNormal: 55, activeCell: "A1" } as ExcelJS.WorksheetView];
-    const buffer = await wb.xlsx.writeBuffer();
+    const buffer = await fixForExcel(await wb.xlsx.writeBuffer() as ArrayBuffer);
     return new NextResponse(buffer as ArrayBuffer, {
       headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": "attachment; filename=overview.xlsx" },
     });
@@ -73,4 +74,31 @@ function fillCachedResults(ws: ExcelJS.Worksheet) {
     const formula = (cell.value as { formula: string }).formula;
     cell.value = { formula, result: result as ExcelJS.CellFormulaValue["result"] } as ExcelJS.CellFormulaValue;
   }
+}
+
+/**
+ * exceljs 출력 중 엑셀이 "읽을 수 없는 내용"으로 복구(시트 내용 삭제)하는 부분 교정.
+ * - sheetPr 자식 순서: 스키마는 tabColor → outlinePr → pageSetUpPr (exceljs는 pageSetUpPr를 먼저 씀)
+ * - 수식 없는 빈 t="str" 셀(원본 양식 잔여 하이퍼링크 칸) 제거, 잔여 하이퍼링크 제거
+ */
+async function fixForExcel(buf: ArrayBuffer): Promise<Buffer> {
+  const zip = await JSZip.loadAsync(buf);
+  for (const name of Object.keys(zip.files)) {
+    if (/^xl\/worksheets\/sheet\d+\.xml$/.test(name)) {
+      let xml = await zip.file(name)!.async("string");
+      xml = xml.replace(/<sheetPr>(.*?)<\/sheetPr>/, (_m, inner: string) => {
+        const pick = (tag: string) => (inner.match(new RegExp(`<${tag}\\b[^>]*?(?:/>|>.*?</${tag}>)`)) ?? [""])[0];
+        return `<sheetPr>${pick("tabColor")}${pick("outlinePr")}${pick("pageSetUpPr")}</sheetPr>`;
+      });
+      xml = xml.replace(/<hyperlinks>.*?<\/hyperlinks>/g, "");
+      xml = xml.replace(/<c r="([A-Z]+\d+)"([^>]*?) t="str">(?:<v\/>|<v><\/v>)<\/c>/g, '<c r="$1"$2/>');
+      zip.file(name, xml);
+    }
+    if (/^xl\/worksheets\/_rels\/sheet\d+\.xml\.rels$/.test(name)) {
+      let rels = await zip.file(name)!.async("string");
+      rels = rels.replace(/<Relationship [^>]*relationships\/hyperlink"[^>]*\/>/g, "");
+      zip.file(name, rels);
+    }
+  }
+  return zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
 }

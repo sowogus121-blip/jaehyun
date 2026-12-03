@@ -31,9 +31,16 @@ describe("상세 개요표 (실무 양식)", () => {
     const sheets = [buildDetailedOverview(project, result), { ...buildDetailedOverview(project, result), name: "오피스텔 400" }];
     const res = await POST(new Request("http://x/api/export/overview", { method: "POST", body: JSON.stringify({ sheets }) }) as never);
     if (res.status !== 200) throw new Error("export failed: " + await res.text());
+    const bytes = await res.arrayBuffer();
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(await res.arrayBuffer());
+    await wb.xlsx.load(bytes);
     expect(wb.worksheets.map((w) => w.name)).toEqual(["오피스텔 기본", "오피스텔 400"]);
+    // 엑셀 복구 유발 요소 교정 확인
+    const JSZip = (await import("jszip")).default;
+    const zip = await JSZip.loadAsync(bytes);
+    const sheetXml = await zip.file(Object.keys(zip.files).find((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n))!)!.async("string");
+    expect(sheetXml).not.toMatch(/<pageSetUpPr[^>]*\/><outlinePr/);
+    expect(sheetXml).not.toContain("<hyperlinks>");
     const ws = wb.worksheets[0];
     expect(String(ws.getCell("B5").value)).toContain("공 사 명");
     expect(ws.getCell("AF6").value).toBe("서울특별시 금천구 독산동 151-10");
