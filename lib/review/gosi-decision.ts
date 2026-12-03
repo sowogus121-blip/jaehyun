@@ -249,3 +249,32 @@ function findBuildingRuleCells(rawLines: string[], label: string): BuildingRule 
   }
   return null;
 }
+
+/** 허용용도 원문 → 시설군 이름만 짧게 (예: 근린생활시설, 업무시설, 숙박시설) */
+export function summarizeAllowedUses(useText: string | null): string[] {
+  if (!useText) return [];
+  const allowed = useText.split(/불\s*허\s*(?:용\s*도)?/)[0].replace(/\([^)]*\)/g, "");
+  const out: string[] = [];
+  for (const m of allowed.matchAll(/제\d+호\s*(?:제\d종\s*)?([가-힣][가-힣\s]{0,14}?시설)/g)) {
+    const name = m[1].replace(/\s+/g, " ").trim();
+    if (!out.includes(name)) out.push(name);
+  }
+  if (!out.length) for (const m of allowed.matchAll(/(공동주택|공공건설임대주택|기업형임대주택|근린생활시설|업무시설|공공청사|종교집회장|노외주차장)/g)) if (!out.includes(m[1])) out.push(m[1]);
+  return out;
+}
+
+/** 건축선 원문 → 대상 획지에 해당하는 선만 한 줄씩 (예: 건축지정선 3m (팔달로 전면 공공공지로부터 후퇴)) */
+export function summarizeSetback(setback: string | null, label: string): string[] {
+  if (!setback || /^-$/.test(setback.trim())) return [];
+  const out: string[] = [];
+  for (const m of setback.matchAll(/(건축한계선|건축지정선|벽면한계선|벽면지정선)\s*-?\s*(\d+(?:\.\d+)?\s*m)\s*\(([^)]*)\)/g)) {
+    const cond = m[3];
+    const only = cond.match(/([A-Z]{1,2}(?:-\d{1,3})+)\s*만\s*해당/);
+    if (only && only[1] !== label) continue;
+    const except = cond.match(/([A-Z]{1,2}(?:-\d{1,3})+)\s*제외/);
+    if (except && except[1] === label) continue;
+    out.push(`${m[1]} ${m[2].replace(/\s+/g, "")} (${cond.replace(/,?\s*[A-Z]{1,2}(?:-\d{1,3})+\s*(?:만\s*해당|제외)\)?/g, "").trim()})`);
+  }
+  if (out.some((x) => x.startsWith("건축지정선")) && /전면부\s*외벽면[^※]*3분의\s*2|2\/3/.test(setback)) out.push("전면 외벽은 건축선 길이의 2/3 이상을 건축지정선에 붙일 것");
+  return out;
+}
