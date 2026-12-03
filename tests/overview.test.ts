@@ -39,6 +39,9 @@ describe("상세 개요표 (실무 양식)", () => {
     expect(ws.getCell("AF6").value).toBe("서울특별시 금천구 독산동 151-10");
     expect(JSON.stringify(ws.getCell("C7").value)).toContain("AF$6"); // 설계개요는 입력칸을 참조하는 산식
     expect(JSON.stringify(ws.getCell("C30").value)).toContain("formula");
+    // 미리보기에서도 값이 보이도록 산식 결과가 캐시값으로 들어간다
+    expect((ws.getCell("C7").value as { result?: unknown }).result).toBe("서울특별시 금천구 독산동 151-10");
+    expect((ws.getCell("AF47").value as { result?: unknown }).result).toBe("OK");
     expect((ws.model as unknown as { merges: string[] }).merges.length).toBeGreaterThan(50);
   });
 });
