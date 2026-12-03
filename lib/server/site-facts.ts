@@ -7,7 +7,7 @@
  */
 import { fetchJson } from "./law-api";
 import type { LandUseDesignation } from "../review/special-zones";
-import { analyzeFrontage, annotateRoadEdges, type CadastralParcel, type FrontageResult, type LonLat } from "../review/frontage";
+import { analyzeFrontage, annotateRoadEdges, capRoadWidthsBySiteRoads, type CadastralParcel, type FrontageResult, type LonLat } from "../review/frontage";
 
 export interface RoadInfo { name: string; widthText: string; minWidth: number | null; source: string }
 export interface BuildingRecord { name: string; use: string; totalArea: number | null; floors: string; approvedAt: string | null; households: number | null; source: string }
@@ -209,5 +209,6 @@ export async function collectSiteFacts(opts: { pnu: string | null; bbox: [number
     }).catch((e) => { notes.push("건축인허가 조회 실패: " + (e instanceof Error ? e.message : "")); }));
   } else if (p && !opts.dataKey) notes.push("DATA_GO_KR_API_KEY 미설정: 건축물대장·인허가 자동 조회 생략");
   await Promise.all(tasks);
+  if (facts.frontage && facts.designations) capRoadWidthsBySiteRoads(facts.frontage, facts.designations);
   return facts;
 }

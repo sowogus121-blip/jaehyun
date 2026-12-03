@@ -86,7 +86,7 @@ async function gosiText(seq: string) {
   const errors: string[] = [];
   const texts = [detail.body];
   const files = detail.attachments
-    .filter((a) => ["pdf", "hwpx", "hwp"].includes(a.ext) && !/도면|고시도|위치도|계획도|결정도|조감도/.test(a.name))
+    .filter((a) => ["pdf", "hwpx", "hwp"].includes(a.ext) && (/고시문|조서|지침/.test(a.name) || !/도면|고시도|위치도|계획도|결정도|조감도/.test(a.name)))
     .sort((a, b) => Number(/고시문|조서|지침|결정/.test(b.name)) - Number(/고시문|조서|지침|결정/.test(a.name)))
     .slice(0, 3);
   for (const a of files) {
