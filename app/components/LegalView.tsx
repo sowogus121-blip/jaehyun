@@ -188,7 +188,7 @@ function ChecklistPanel({ project, refreshing, onRefresh, onJump }: { project: P
 const SECTION_LABEL: Record<ReviewRow["section"], string> = { site: "대지 현황", planning: "도시계획·상위계획", building: "건축", parking: "주차", lh: "LH 기준", extra: "추가 검토" };
 const SECTION_ORDER: ReviewRow["section"][] = ["site", "planning", "building", "parking", "lh", "extra"];
 /** 긴 내용은 앞 줄만 보이고 나머지는 접어 둔다 (아코디언) */
-function Fold({ text, keep = 2, max = 180 }: { text: string; keep?: number; max?: number }) {
+export function Fold({ text, keep = 2, max = 180 }: { text: string; keep?: number; max?: number }) {
   const [open, setOpen] = useState(false);
   const lines = text.split("\n");
   const headLines = lines.slice(0, keep);
@@ -238,7 +238,7 @@ function ReviewList({ rows, selected, onSelect }: { rows: ReviewRow[]; selected:
   </div>;
 }
 
-export function LegalTable({ rows, selected, onSelect, print = false }: { rows: ReviewRow[]; selected?: string | null; onSelect?: (r: ReviewRow) => void; print?: boolean }) {
+export function LegalTable({ rows, selected, onSelect, print = false, fold = false }: { rows: ReviewRow[]; selected?: string | null; onSelect?: (r: ReviewRow) => void; print?: boolean; fold?: boolean }) {
   const spans = useMemo(() => {
     const map = new Map<string, number>();
     for (let i = 0; i < rows.length; i++) {
@@ -262,9 +262,9 @@ export function LegalTable({ rows, selected, onSelect, print = false }: { rows: 
           {!row.sub && <th colSpan={2} className="g">{row.group}</th>}
           {row.sub && !continued && <th rowSpan={span} className="g">{row.group}</th>}
           {row.sub && <th className="g sub">{row.sub}</th>}
-          <td className="content">{print || row.id === "summary.key" ? <Emph text={content} /> : <Fold text={content} />}</td>
+          <td className="content">{(print && !fold) || row.id === "summary.key" ? <Emph text={content} /> : <Fold text={content} />}</td>
           <td className="law">{prettyArticle(row.law).split("\n").map((l, k) => <span className="line" key={k}>{l}</span>)}</td>
-          <td className="note"><div>{/^(불가:[^·]*·\s*)?검토요망/.test(row.note) && <span className="review-flag">검토요망</span>} {print ? <Emph text={row.note} /> : <Fold text={row.note} keep={1} max={90} />}</div>{print && row.status === "candidate" && <span className="line flag">※ 원문 대조 필요</span>}</td>
+          <td className="note"><div>{/^(불가:[^·]*·\s*)?검토요망/.test(row.note) && <span className="review-flag">검토요망</span>} {print && !fold ? <Emph text={row.note} /> : <Fold text={row.note} keep={1} max={90} />}</div>{print && row.status === "candidate" && <span className="line flag">※ 원문 대조 필요</span>}</td>
           {!print && <td className="status"><StatusChip status={row.status} compact />{row.sources.length > 0 && <small>{row.sources.length}건</small>}{row.edited && <small className="edited">수정</small>}</td>}
         </tr>;
       })}
