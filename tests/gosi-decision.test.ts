@@ -71,3 +71,17 @@ describe("HWP 고시문(표 셀이 한 줄씩) — 수원고등 지구단위계�
     expect(labelCovers("A", "A-1")).toBe(true);
   });
 });
+
+describe("PDF 고시문(행 한 줄·셀 머리 붙음) — 수원고등 2025-371 재게시본", () => {
+  const g = fx("suwon-godeung-2025-371-pdf.txt");
+  it("획지 행 'C-4-3 고등동 336-2대 1,079.2'와 C-2 ~ C-7 결정내용", () => {
+    expect(findParcelBlock(g, "고등동", "336-2")).toMatchObject({ label: "C-4-3", area: 1079.2 });
+    const r = findBuildingRule(g, "C-4-3")!;
+    expect(r).toMatchObject({ bcr: 70, far: 500 });
+    expect(r.height).toBe("∙비행안전 6구역 높이제한 이내");
+    expect(r.setback).toContain("건축선 길이의 3분의 2");
+    expect(apartmentProhibited(r.useText)).toBe(true);
+    expect(officetelProhibited(r.useText)).toBe(false);
+    expect(findBuildingRule(g, "A-1")).toMatchObject({ bcr: 30, far: 210 });
+  });
+});
