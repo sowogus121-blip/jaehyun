@@ -15,6 +15,7 @@ import { classifyDesignations, NEW_TOWN_HINT } from "./special-zones";
 import { seoulPlanRows } from "./seoul-plan-rows";
 import { officetelAnnexLimits, roadSideMinWidth } from "./officetel-limits";
 import { frontageLines } from "./frontage";
+import { shortLine, spacingDigest, splitItems, dedupeLoose } from "./digest";
 import { keyIssuesRow } from "./key-issues";
 import { assessLhExclusion, VERDICT_LABEL, type ExclusionVerdict } from "./lh-exclusions";
 import { nearestAirBase, seoulStreetHeight, airDefenseLimit, flightSafetyLimit, parseAirDefenseAmsl, parseFlightSafety, type HeightLimit } from "./height-limits";
@@ -500,9 +501,9 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
     .sort((a, b) => Number(b.src.kind === "ordinance") - Number(a.src.kind === "ordinance")).slice(0, 4);
   put({
     id: "bld.spacing",
-    content: spacingLines.length ? spacingLines.map((x) => "· " + x.line).join("\n") : "공동주택 채광창 방향 이격 및 동간 인동거리: 조례로 정하는 거리 적용",
+    content: spacingLines.length ? dedupeLoose(spacingLines.map((x) => spacingDigest(x.line))).map((l) => "· " + l).join("\n") : "공동주택 채광창 방향 이격 및 동간 인동거리: 조례로 정하는 거리 적용",
     law: "건축법 시행령 제86조제3항" + (spacingLines[0] ? `, ${[...new Set(spacingLines.map((x) => `${x.src.title} ${x.src.article.split(" · ")[0]}`))].join(", ")}` : sunArticle ? `, ${sunArticle.sourceTitle}` : ""),
-    note: spacingLines.length ? "조례·시행령 원문에서 자동 추출 · 배치계획 시 실제 이격 반영 (개략 규모검토는 기준층 면적 비율로 반영)" : "배치계획 시 실제 이격 반영 (개략 규모검토는 기준층 면적 비율로 반영)",
+    note: "배치계획 때 반영 · 개략 규모검토는 기준층 면적 비율로 반영",
     status: spacingLines.length ? "verified" : sunArticle ? "candidate" : "missing",
     sources: [lawRef(review, LAW.buildingDecree, "제86조"), ...[...new Map(spacingLines.map((x) => [x.src.title + x.src.article, x.src])).values()].map((c) => ({ title: c.title, article: c.article.split(" · ")[0], url: c.url, effectiveDate: c.effectiveDate ?? undefined, excerpt: c.text, verbatim: true, highlights: spacingLines.filter((x) => x.src === c).map((x) => x.line), kind: c.kind }))],
     missing: "조례상 인동거리 배수",
@@ -526,7 +527,7 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
   const landMax = landPcts.length ? Math.max(...landPcts) : undefined;
   put({
     id: "bld.landscape",
-    content: landTiers.length ? landTiers.map((x) => "· " + x.line).join("\n") : "대지면적 200㎡ 이상: 조례로 정하는 기준에 따른 조경",
+    content: landTiers.length ? dedupeLoose(landTiers.map((x) => shortLine(x.line, 80))).map((l) => "· " + l).join("\n") : "대지면적 200㎡ 이상: 조례로 정하는 기준에 따른 조경",
     law: "건축법 제42조" + (landTiers[0] ? `, ${landTiers[0].src.title} ${landTiers[0].src.article.split(" · ")[0]}` : landscapeArticle ? `, ${landscapeArticle.sourceTitle} ${landscapeArticle.article}` : ", 관할 건축조례"),
     note: landTiers.length ? (landMax !== undefined ? `조례 원문 자동 추출 · 규모검토 조경면적은 최상위 구간 ${landMax}% 적용 (연면적에 따라 낮은 구간 가능)` : "조례 원문 자동 추출") : "조경 비율(%)을 입력하면 건축개요 조경면적에 반영",
     status: landTiers.length ? "verified" : landscapeArticle ? "candidate" : "missing",
@@ -555,7 +556,7 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
   });
   put({
     id: "bld.safety",
-    content: ["직통계단·피난계단, 방화구획, 소방시설, 승강기(6층 이상·연면적 2천㎡ 이상) 기준", ...sentencesOf("bld.safety", /승강기[^.]{0,80}(층|세대|대\s*이상)/, 2).map((x) => "· " + x.line)].join("\n"),
+    content: ["직통계단·피난계단, 방화구획, 소방시설, 승강기(6층 이상·연면적 2천㎡ 이상) 기준", ...sentencesOf("bld.safety", /승강기[^.]{0,80}(층|세대|대\s*이상)/, 2).map((x) => "· " + shortLine(x.line, 90))].join("\n"),
     law: "건축법 제49·64조, 피난·방화규칙, 소방시설법",
     note: "층수·연면적 확정 후 판정",
     status: "candidate",
@@ -571,12 +572,12 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
   });
 
   // ── 추가 국가법령 (원문 핵심 문장 그대로) ──
-  const lawRow = (id: string, re: RegExp, fallback: string, law: string, note: string, extra: Partial<ReviewRow> = {}) => {
+  const lawRow = (id: string, re: RegExp, fallback: string, law: string, note: string, extra: Partial<ReviewRow> = {}, digest: (l: string) => string = (l) => shortLine(l, 100)) => {
     const lines = sentencesOf(id, re, 4);
     const src = collectedOf(id).filter((c) => c.kind === "law");
     put({
       id,
-      content: lines.length ? lines.map((x) => "· " + x.line).join("\n") : fallback,
+      content: lines.length ? dedupeLoose(lines.map((x) => digest(x.line))).map((l) => "· " + l).join("\n") : fallback,
       law: src[0] ? [...new Set(src.map((c) => `${c.title} ${c.article.split(" · ")[0]}`))].join(", ") : law,
       note: lines.length ? note : `법령 원문 미확보 (국가법령정보센터 조회 후 자동 표시) · ${note}`,
       status: lines.length ? "verified" : "candidate",
@@ -593,7 +594,8 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
     "주택법 제15조, 시행령 제27조", "규모검토 세대수가 기준 이상이면 사업계획승인(주택건설기준 전면 적용), 미만이면 건축허가",
     Number.isFinite(approvalN) ? { params: { approvalThreshold: approvalN } } : {});
   lawRow("bld.noise", /(데시벨|dB|소음)/, "공동주택 소음: 실외소음도 65데시벨 미만 확보 (도로·철도변 방음시설·이격)",
-    "주택건설기준 등에 관한 규정 제9조", "사업계획승인 대상(공동주택)일 때 적용 · 대로·철도 인접 시 소음 측정·저감계획");
+    "주택건설기준 등에 관한 규정 제9조", "사업계획승인 대상(공동주택)일 때 적용 · 대로·철도 인접 시 소음 측정·저감계획", {},
+    (l) => /65\s*데시벨/.test(l) ? "실외소음도 65dB 미만 (넘으면 방음벽 등 방음시설)" : /45\s*데시벨/.test(l) ? "도시지역 예외: 창호 닫고 실내소음도 45dB 이하 등 충족 시 실외 기준 미적용" : shortLine(l, 90));
   lawRow("bld.green", /(제로에너지|에너지효율|인증)[^.]{0,120}(세대|연면적|공동주택|건축물)/, "에너지효율등급·제로에너지건축물 인증 의무 대상 여부 (공공 건축·공동주택 규모별)",
     "녹색건축물 조성 지원법 제17조, 시행령 제11조의3", "LH 매입 공공임대는 공공부문 인증 의무 해당 여부와 LH 공고 인증 요건(ZEB 등급) 함께 확인");
 
@@ -604,10 +606,10 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
   const parkingOrds = (review?.ordinances ?? []).filter((o) => /주차장/.test(o.name) && o.retrievalStatus === "full-text").map((o) => o.name);
   put({
     id: "park.mech.ord",
-    content: mechLines.length ? mechLines.map((x) => "· " + x.line).join("\n")
-      : parkingOrds.length ? `조례에 부설 기계식주차장 설치 제한 조항 없음 (확인: ${parkingOrds.join(", ")}) → 주차장법 시행규칙 제16조의2 기계식주차장 설치기준 적용` : "기계식 설치 가능 용도·지역, 총 주차대수 대비 허용비율, 최소 설치대수 확인",
+    content: mechLines.length ? dedupeLoose(mechLines.map((x) => shortLine(x.line, 90))).map((l) => "· " + l).join("\n")
+      : parkingOrds.length ? "**조례 제한 없음** → 주차장법 시행규칙 제16조의2 기준만 적용" : "기계식 설치 가능 용도·지역, 총 주차대수 대비 허용비율, 최소 설치대수 확인",
     law: (mechArticle ? `${mechArticle.sourceTitle} ${mechArticle.article}` : cityParking?.title ?? "관할 주차장 조례") + ", 주차장법 시행규칙 제16조의2",
-    note: mechLines.length ? "검토요망: 조례 원문의 기계식 제한 문장 · 용도·비율을 규모검토에 반영하려면 행에서 허용/조건부/불가 지정" : parkingOrds.length ? "검토요망: 제한 조항이 없어 규모검토는 기계식 허용으로 우선 반영 · 조례 개정 여부 확인" : "조례 허용 여부와 LH 인수 여부는 별도 판정",
+    note: mechLines.length ? "검토요망: 규모검토 반영은 행에서 허용/조건부/불가 지정" : parkingOrds.length ? `확인한 조례: ${parkingOrds.join(", ")}` : "조례 허용 여부와 LH 인수 여부는 별도 판정",
     status: mechLines.length || parkingOrds.length ? "verified" : mechArticle ? "candidate" : "missing",
     sources: [...(mechArticle ? [articleRef(mechArticle, ["기계식"])] : cityParking ? [cityParking] : []),
       ...(collectedOf("park.mech.ord").filter((c) => c.kind === "law").map((c) => ({ title: c.title, article: c.article.split(" · ")[0], url: c.url, effectiveDate: c.effectiveDate ?? undefined, excerpt: c.text, verbatim: true, highlights: sentencesOf("park.mech.ord", /(진입로|전면공지|방향전환|대수|높이)/, 3).filter((x) => x.src === c).map((x) => x.line), kind: "law" as const }))),
@@ -743,7 +745,7 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
     note: !lh ? "LH 매입약정 사업 아님"
       : site.transitWithin500m && !usePlanned ? (transitNow === "within" ? `입지 자동 확인: ${transitBasis}` : "검토자: 역세권 500m 입지 확인")
       : review?.transit ? (transitEff === "within" ? `${usePlanned ? "조건부 충족" : "입지 자동 확인"}: ${transitBasis}`
-        : transitEff === "borderline" ? `검토요망: 500m 초과(경계 거리) → 청년형 0.3대 미적용 · 더 가까운 출구·교문이 있으면 프로젝트 조건에서 역세권 체크 · 고령자형은 입지 무관 · ${transitBasis}${plannedHint}`
+        : transitEff === "borderline" ? `청년형 미적용(역세권 500m 초과) · 고령자형은 가능 · ${transitBasis.split(" · ")[0]}`
         : transitEff === "outside" ? `불가(청년형): 역 출구·대학 교문 500m 밖 · 고령자형은 입지 무관 · ${transitBasis}${plannedHint}`
         : "입지 자동 판정 실패 · 직접 확인")
       : "역세권 입지 미확인",
@@ -765,12 +767,17 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
       ? `매입제외: "${mech.excludedQuote}" (공고 '매입제외 주택' 항목)\n→ 기계식주차를 계획하면 LH 매입 대상에서 제외 · 전량 자주식으로 계획`
       : rules
       ? `역세권 청년·신혼형 오피스텔 및 도시형생활주택은 총 주차대수의 ${rules.mechanicalMaxPercent}% 이하 계획\n0.3대 완화를 받을 시 기계식주차 설치 지양`
-      : mech ? [mech.requirement ? `허용요건: ${mech.requirement}` : "", mech.ratioText ? `비율: ${mech.ratioText}` : ""].filter(Boolean).join("\n")
+      : mech ? (() => {
+        const all = [mech.requirement ?? "", ...mechQuotes].join(" ");
+        const req = [/역세권|500\s*m/.test(all) ? "역세권(역 출구 500m 이내)" : "", /청년|신혼/.test(all) ? "청년·신혼형" : "", /오피스텔|도시형/.test(all) ? "도생·주거용 오피스텔" : ""].filter(Boolean);
+        const ratio = mech.maxPercent ? `총 주차대수의 ${mech.maxPercent}% 이하${/20\s*대\s*미만/.test(all) ? " · 150세대 미만은 기계식 20대 미만 우대" : ""}` : "";
+        return [req.length ? `허용 요건: ${req.join(" + ")}${req.length > 1 ? " (모두 충족)" : ""}` : "", ratio ? `비율: ${ratio}` : ""].filter(Boolean).join("\n") || shortLine(mech.requirement ?? mech.ratioText ?? "", 90);
+      })()
       : notice ? "공고문에서 기계식주차 인수기준 문구를 찾지 못함 · 공고문 확인" : "관할 LH 지역본부 공고 미확인",
     law: notice ? notice.title + pageLabel((notice.extractedCriteria ?? []).filter((c) => /기계식/.test(c.quote)).map((c) => c.page)) : "LH 지역본부 신축매입약정 공고",
     note: mech?.excluded ? "지역본부 공고가 기계식주차 주택을 매입제외로 규정 · 조례상 기계식 허용 여부와 무관"
       : mechTransitFail ? `불가: 역세권 500m 요건 미충족 → LH 인수 기준상 기계식 불가(전량 자주식) · ${transitBasis}${plannedHint}`
-      : mechNeedsTransit && transitEff === "borderline" ? `검토요망: 500m 초과(경계 거리) → 기계식 미적용(전량 자주식) · 더 가까운 출구가 있으면 프로젝트 조건에서 역세권 체크 · ${transitBasis}${plannedHint}`
+      : mechNeedsTransit && transitEff === "borderline" ? `역세권 500m 초과 → 기계식 미적용(전량 자주식) · ${transitBasis.split(" · ")[0]}`
       : mechNeedsTransit && (transitEff === "within" || site.transitWithin500m) ? `역세권 요건 ${usePlanned ? "조건부 충족(개통 예정역)" : "충족"}${transitEff === "within" ? ` (${transitBasis})` : ""} · 공급유형·주택유형 요건 함께 충족 필요`
       : mech ? "공고문 PDF에서 자동 추출 · 지자체 조례 기준과 LH 인수 기준 중 엄격한 값 적용" : "지자체 조례 기준과 LH 인수 기준 중 엄격한 값을 적용",
     status: (rules || mech?.maxPercent || mech?.excluded) && notice?.isCurrent ? "verified" : notice ? "candidate" : "missing",
@@ -842,7 +849,9 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
     id: "lh.community",
     content: rules
       ? `${rules.communityThreshold}세대 이상 커뮤니티 시설 · ${rules.managementOfficeThreshold}세대 이상 관리사무소`
-      : commQ.lines.length ? commQ.lines.join("\n") : "커뮤니티·관리사무소·경비실 설치 기준 (공고문 확인)",
+      : commQ.lines.length ? dedupeLoose(commQ.lines.flatMap(splitItems).map((l) => l.replace(/\s*\d+\.\s*권장사항.*$/, "").trim())
+          .filter((l) => /경비실|관리사무소|관리실|커뮤니티|주거세대|휴게실/.test(l) && !/설치기준$/.test(l))).slice(0, 4).map((l) => "· " + shortLine(l, 80)).join("\n") || "커뮤니티·관리사무소·경비실 설치 기준 (공고문 확인)"
+      : "커뮤니티·관리사무소·경비실 설치 기준 (공고문 확인)",
     law: notice ? notice.title + commQ.pages : "LH 지역본부 공고",
     note: "",
     status: rules && notice?.isCurrent ? "verified" : lh ? "candidate" : "missing",
@@ -1107,18 +1116,24 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
       const planOk = !!h && ["verified", "user"].includes(h.status) && typeof h.params?.maxHeight === "number";
       const cands = [...(planOk ? [{ label: "계획 최고높이", aboveGround: h!.params!.maxHeight as number }] : []), ...limits.filter((l) => l.aboveGround !== null)] as Array<{ label: string; aboveGround: number }>;
       const gov = cands.length ? cands.reduce((a, b) => (b.aboveGround < a.aboveGround ? b : a)) : null;
-      const lines = limits.map((l) => `· ${l.label}: ${l.aboveGround !== null ? `지상 ${l.aboveGround}m 이하` : "지상 높이 미산정"} — ${l.detail}`);
+      const lines = limits.map((l) => l.freeUpTo !== undefined && l.aboveGround === null
+        ? `· ${l.label}${l.base ? ` (${l.base})` : ""}: 지상 ${l.freeUpTo}m까지 제한 없음 — ${l.detail}`
+        : `· ${l.label}: ${l.aboveGround !== null ? `지상 ${l.aboveGround}m 이하` : "지상 높이 미산정"} — ${l.detail}`);
+      const free = limits.filter((l) => l.freeUpTo !== undefined && l.aboveGround === null).map((l) => l.freeUpTo!);
+      const freeMin = free.length ? Math.min(...free) : null;
       const allVerified = limits.every((l) => l.verified);
       const military: SourceRef[] = [
         { title: "군사기지 및 군사시설 보호법", article: "제10조(비행안전구역에서의 금지 또는 제한)·별표 1", url: lawUrl("군사기지 및 군사시설 보호법"), kind: "law",
           excerpt: "전술항공작전기지의 제3구역 제5구역 또는 제6구역 … 일정 구역의 지표면으로부터 45미터 높이 이내에서 그 구역의 표면높이 이상인 건축물의 건축 … 할 수 있다", highlights: ["45미터"] },
-        ...(() => { const b = site && limits.some((l) => /비행안전/.test(l.label) && l.verified) ? nearestAirBase(site) : null; return b ? [{ title: b.source, url: b.sourceUrl, kind: "api" as const, excerpt: `${b.name} 기본표면 끝 표고 ${b.basicEndElev}m · 중심선 최고 ${b.centerlineMaxElev}m` }] : []; })(),
+        ...(() => { const b = site && limits.some((l) => /비행안전/.test(l.label) && l.verified) ? nearestAirBase(site) : null; return b && b.basicEndElev !== null ? [{ title: b.source, url: b.sourceUrl, kind: "api" as const, excerpt: `${b.name} 기본표면 끝 표고 ${b.basicEndElev}m · 중심선 최고 ${b.centerlineMaxElev}m` }] : []; })(),
         ...(review?.ground ? [{ title: review.ground.source, url: review.ground.url, kind: "api" as const, excerpt: `지반고 해발 ${review.ground.elevation}m` }] : []),
       ];
       const head = (h?.content ?? "").split("\n").filter((l) => !l.startsWith("· 대공") && !l.startsWith("· 비행") && !l.startsWith("→ 적용"));
       put({
         id: "plan.height",
-        content: [...head, ...lines, gov ? `→ 적용 최고높이: 지상 ${gov.aboveGround}m (가장 낮은 값: ${gov.label})` : "→ 군사 고도제한 지상 높이 미산정"].join("\n"),
+        content: [
+          gov ? `**고도제한: 지상 ${gov.aboveGround}m 이하** (${gov.label})` : freeMin !== null ? `**고도제한: 지상 ${freeMin}m(약 ${Math.floor(freeMin / 3.2)}층)까지 없음** — 그 위로 올릴 때만 검토` : "**고도제한: 지상 높이 미산정**",
+          ...head.filter((l) => !/^\*\*고도제한/.test(l)), ...lines].join("\n"),
         note: [h?.note, "대공방어협조구역은 위탁고도 초과 시 관할부대 협의(법 제13조) · 지반고는 DEM 추정값(±수 m)"].filter(Boolean).join(" · "),
         status: h && ["verified", "user"].includes(h.status) && allVerified ? h.status : h?.status ?? "candidate",
         params: { ...(h?.params ?? {}), ...(gov ? { maxHeight: gov.aboveGround } : {}) },

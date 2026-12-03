@@ -69,3 +69,12 @@ describe("대공방어 위탁고도 표기 변형", () => {
     expect(parseAirDefenseAmsl("대공방어협조구역(위탁고도:해발163m(지반+건축+옥탑 등))")).toBe(163);
   });
 });
+
+describe("비행안전 제6구역(전술) — 표면높이 미산정이어도 판정은 분명하게", () => {
+  it("수원 고등동: 지상 45m까지 제한 없음 · 가장 가까운 기지는 수원비행장", () => {
+    const l = flightSafetyLimit({ zone: 6, kind: "전술" }, { lat: 37.2745, lon: 127.0035 }, 40);
+    expect(l.freeUpTo).toBe(45);
+    expect(l.aboveGround).toBeNull();
+    expect(l.base).toContain("수원비행장");
+  });
+});

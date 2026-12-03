@@ -79,7 +79,9 @@ export function keyIssuesRow(rows: Map<string, ReviewRow>): ReviewRow | null {
 
   // 6. 높이 미확정
   const h = get("plan.height");
-  if (h && /미산정|조회 실패|재조회|위탁고도\s*\(해발\s*m\)/.test(h.content)) { items.push("대공방어협조구역 위탁고도 미확인 → 토지이용계획확인서(위탁고도 해발 m)로 확인 후 높이 확정 [→ 최고높이]"); cite("plan.height"); }
+  const hv = (h?.content ?? "").split("\n")[0];
+  if (/^\*\*고도제한/.test(hv)) { items.push(`${hv.replace(/\*\*/g, "")} [→ 최고높이]`); cite("plan.height"); }
+  if (h && /대공방어/.test(h.content) && /미산정|조회 실패|재조회|위탁고도\s*\(해발\s*m\)/.test(h.content)) { items.push("대공방어협조구역 위탁고도 미확인 → 토지이용계획확인서(위탁고도 해발 m)로 확인 후 높이 확정 [→ 최고높이]"); cite("plan.height"); }
 
   // 7. 건축선·차량출입
   const ln = get("plan.lines");
