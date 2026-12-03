@@ -128,7 +128,7 @@ export async function checkTransit(x: number, y: number, key: string, domain: st
 export interface NearbyFacility { kind: string; name: string; distance: number; category: string }
 export async function checkNearbyFacilities(x: number, y: number, bbox: [number, number, number, number] | null, key: string, domain: string): Promise<NearbyFacility[]> {
   const queries: Array<[string, number, RegExp]> = [
-    ["주유소", 80, /주유소|석유/], ["충전소", 80, /충전소|가스/], ["화장장", 600, /화장/], ["사격장", 600, /사격/],
+    ["주유소", 80, /주유소|석유/], ["충전소", 80, /충전소|가스/], ["화장장", 600, /화장장|화장터|승화원|연화장|화장시설/], ["사격장", 600, /사격/],
     ["모텔", 60, /숙박|모텔|여관|호텔/], ["호텔", 60, /숙박|모텔|여관|호텔/], ["유흥주점", 60, /유흥|주점|나이트|단란/],
   ];
   const distToSite = (px: number, py: number) => {

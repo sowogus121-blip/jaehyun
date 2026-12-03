@@ -62,9 +62,18 @@ export function assessLhExclusion(item: LhExclusion, c: ExclusionContext): Exclu
   if (/최저주거기준/.test(t)) return r("design", "평면 계획 시 최저주거기준(면적·시설) 충족");
   if (/도시가스|상하수도/.test(t)) return c.urbanArea ? r("clear", "도시지역 — 도시가스·상하수도 공급 지역") : r("check", "비도시지역: 도시가스·상하수도 인입 가능 여부(미설치 시 매도자 설치 조건)");
   if (/사격장|화장장|주유소|9조의2/.test(t)) {
-    const hits = [...near(/사격장|군부대|화장/, 500), ...near(/주유소|충전소|석유|가스/, 50)];
-    if (c.nearby === undefined) return r("check", "사격장·군부대·화장장 500m, 주유소·충전소 등 위험물 시설 50m 이내 여부");
-    return hits.length ? r("excluded", `반경 내 시설: ${hits.map((h) => `${h.name}(${h.distance}m)`).join(", ")} — 주유소 등은 25m 초과면 선정 가능`) : r("clear", "지도 검색: 사격장·화장장 500m, 주유소·충전소 50m 이내 없음");
+    if (c.nearby === undefined) return r("check", "사격장이 있는 군부대·화장장 500m 이내 여부 (공고에 있으면 주유소 등 위험물 시설 50m)");
+    // 공고 원문: "500m 이내에 사격장이 있는 군부대·화장장" — 민간 실내사격장(레저시설)은 문언상 대상 아님
+    const military = (c.nearby ?? []).filter((n) => n.distance <= 500 && /군부대|부대|군\s*사격|예비군|훈련장|화장장|화장터|승화원|연화장|화장시설/.test(n.name));
+    const civilRange = near(/사격/, 500).filter((h) => !military.includes(h));
+    // 위험물 시설(주택건설기준 제9조의2)은 공고 문언에 있을 때만 대조
+    const hazardClause = /주유소|9조의2|주택건설기준/.test(t);
+    const hazard = hazardClause ? near(/주유소|충전소|석유|가스/, 50) : [];
+    const hazardIn = hazard;
+    const fmtH = (hs: typeof hazard) => hs.map((h) => `${h.name}(${h.distance}m)`).join(", ");
+    if (military.length || hazardIn.length) return r("excluded", `반경 내 시설: ${fmtH([...military, ...hazardIn])}${hazardIn.length ? " — 주유소 등은 25m 초과면 선정 가능 (주택건설기준 제9조의2 단서 확인)" : ""}`);
+    if (civilRange.length) return r("check", `민간 사격장 ${fmtH(civilRange)} — 공고는 '사격장이 있는 군부대' 기준이라 민간 실내사격장은 해당 없을 가능성 높음 (군·경 시설 여부 확인)`);
+    return r("clear", `지도 검색: 사격장이 있는 군부대·화장장 500m${hazardClause ? ", 주유소·충전소 50m" : ""} 이내 없음`);
   }
   if (/일반숙박시설|위락시설/.test(t)) {
     if (c.nearby === undefined) return r("check", "다자녀형만 해당: 25m 이내 일반숙박·위락시설 여부");

@@ -103,6 +103,7 @@ export interface RuleParams {
   lhMechUrban?: UseVerdict;
   lhMechOfficetel?: UseVerdict;
   lhMechMaxPercent?: number;    // LH 인수 기계식 최대비율(%)
+  lhMechNeedsTransit?: number;  // 1 = LH 기계식 허용요건에 역세권 500m 포함
   lhParking03?: UseVerdict;     // LH 0.3대 특례 적용 가능 여부
   /** 역세권 500m 판정 (within 충족 · review 경계 50m 이내=검토요망 · outside 미충족) */
   transitReview?: "within" | "review" | "outside";

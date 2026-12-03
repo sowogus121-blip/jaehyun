@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { findParcelBlock, findBuildingRule, buildingTableUnchanged } from "../lib/review/gosi-decision";
+import { findParcelBlock, findBuildingRule, buildingTableUnchanged, apartmentProhibited, officetelProhibited, labelCovers } from "../lib/review/gosi-decision";
 import { placeLotOf } from "../lib/review/plan-decision";
 
 const fx = (n: string) => readFileSync(join(__dirname, "fixtures", n), "utf8");
@@ -42,4 +42,32 @@ describe("결정고시 후보 정리", () => {
 });
 describe("계획 이름 (도시관리계획 괄호)", () => {
   it("상계역 주변", () => expect(planNameOf("[변경] 도시관리계획(상계역 주변 지구단위계획) 결정(경미한 변경) 및 지형도면 고시")).toBe("상계역 주변"));
+});
+
+describe("HWP 고시문(표 셀이 한 줄씩) — 수원고등 지구단위계획 2025-371", () => {
+  const g = fx("suwon-godeung-2025-371.txt");
+  it("고등동 336-2 → 준주거용지 획지 C-4-3 (1,079.2㎡)", () => {
+    expect(findParcelBlock(g, "고등동", "336-2")).toMatchObject({ label: "C-4-3", area: 1079.2 });
+  });
+  it("C-4-3: C-2~C-7 결정내용 — 건폐 70%·용적 500%, 공동주택 불허, 업무시설(오피스텔) 허용, 건축지정선 3m", () => {
+    const r = findBuildingRule(g, "C-4-3")!;
+    expect(r).toMatchObject({ bcr: 70, far: 500 });
+    expect(r.useText).toContain("제14호 업무시설");
+    expect(r.useText).not.toContain("공공건설임대주택");
+    expect(apartmentProhibited(r.useText)).toBe(true);
+    expect(officetelProhibited(r.useText)).toBe(false);
+    expect(r.setback).toContain("건축지정선");
+    expect(r.setback).not.toContain("18.5m도로");
+  });
+  it("C-1은 공공건설임대주택 지정 — 용적 300%, 주택 허용", () => {
+    const r = findBuildingRule(g, "C-1")!;
+    expect(r.far).toBe(300);
+    expect(apartmentProhibited(r.useText)).toBe(false);
+  });
+  it("획지 범위 표기 판정", () => {
+    expect(labelCovers("C-2 ~ C-7", "C-4-3")).toBe(true);
+    expect(labelCovers("C-4", "C-4-3")).toBe(true);
+    expect(labelCovers("C-1", "C-4-3")).toBe(false);
+    expect(labelCovers("A", "A-1")).toBe(true);
+  });
 });

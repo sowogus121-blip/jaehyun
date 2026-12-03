@@ -13,6 +13,13 @@ export interface FrontageEdge {
   isRoad: boolean;
   roadWidth: number | null; // 도로 필지 폭 추정(m) — 경계에서 수직으로 도로 지목 필지를 지나는 거리
   roadName?: string | null;
+  neighborPnu?: string | null;
+  /** 접한 '도로' 필지가 공공공지·광장·녹지 등 도시계획시설로 결정된 경우 (차량 출입 불가 가능) */
+  facility?: string | null;
+  /** 접한 도로 필지의 도시계획도로 결정 (예: 중로2류(폭 15m~20m)) */
+  planRoad?: string | null;
+  /** 지적 폭 추정이 도시계획도로 폭을 크게 넘어 신뢰 낮음 */
+  widthUncertain?: boolean;
 }
 export interface FrontageResult { edges: FrontageEdge[]; roadEdges: FrontageEdge[]; roadLength: number; maxRoadWidth: number | null }
 
@@ -79,7 +86,7 @@ export function analyzeFrontage(parcels: CadastralParcel[], sitePnus: string[], 
       }
       const az = (Math.atan2(nx, ny) * 180 / Math.PI + 360) % 360;
       const roadName = road && named.length ? nameAt([mid[0] + nx * (width ?? 8) / 2, mid[1] + ny * (width ?? 8) / 2], (width ?? 8) / 2 + 8) : null;
-      raw.push({ length: L, azimuth: az, side: sideOf(az), neighbor: nb ? `${nb.jibun}${nb.jimok && !nb.jibun.includes(nb.jimok) ? `(${nb.jimok})` : ""}` : null, isRoad: road, roadWidth: width, roadName });
+      raw.push({ length: L, azimuth: az, side: sideOf(az), neighbor: nb ? `${nb.jibun}${nb.jimok && !nb.jibun.includes(nb.jimok) ? `(${nb.jimok})` : ""}` : null, isRoad: road, roadWidth: width, roadName, neighborPnu: nb?.pnu ?? null });
     }
   }
   // 같은 이웃·방향(±20°)으로 이어지는 변 합치기
@@ -99,12 +106,37 @@ export function analyzeFrontage(parcels: CadastralParcel[], sitePnus: string[], 
   return { edges, roadEdges, roadLength: Math.round(roadEdges.reduce((s, e) => s + e.length, 0) * 10) / 10, maxRoadWidth: widths.length ? Math.max(...widths) : null };
 }
 
+/**
+ * 접한 도로 필지의 토지이용계획으로 보정:
+ *  - 공공공지·광장·녹지·공원·보행자전용도로로 결정된 필지 → 차량 접도 아님 (지목이 '도'여도)
+ *  - 도시계획도로 결정 폭보다 지적 폭 추정이 크게 넓으면(교차로·광장 필지) 결정 폭으로 표기
+ */
+export function annotateRoadEdges(f: FrontageResult, designationsOf: (pnu: string) => Array<{ name: string; conflict: string | null }> | undefined): FrontageResult {
+  for (const e of f.roadEdges) {
+    const ds = e.neighborPnu ? designationsOf(e.neighborPnu) : undefined;
+    if (!ds?.length) continue;
+    const inside = ds.filter((d) => d.conflict !== "접함");
+    const fac = inside.find((d) => /공공공지|광장|녹지|공원|보행자전용/.test(d.name));
+    const road = inside.map((d) => d.name.replace(/\s+/g, "").match(/(광로|대로|중로|소로)\d류(?:\(폭(\d+)m?~(\d+)m?\))?/)).find(Boolean);
+    if (road) e.planRoad = road[0];
+    if (fac && !road) { e.facility = fac.name; e.isRoad = false; }
+    if (road && e.roadWidth !== null && road[3] && e.roadWidth > Number(road[3]) + 5) { e.widthUncertain = true; e.roadWidth = Number(road[3]); }
+  }
+  f.roadEdges = f.edges.filter((e) => e.isRoad);
+  const widths = f.roadEdges.map((e) => e.roadWidth).filter((w): w is number => w !== null);
+  f.roadLength = Math.round(f.roadEdges.reduce((s, e) => s + e.length, 0) * 10) / 10;
+  f.maxRoadWidth = widths.length ? Math.max(...widths) : null;
+  return f;
+}
+
 /** 접도 요약 한 줄 */
 export function frontageLines(f: FrontageResult): string[] {
-  const road = f.roadEdges.map((e) => `${e.side}측 ${e.length}m — ${e.neighbor}${e.roadWidth ? ` 폭 약 ${e.roadWidth}m` : ""}${e.roadName ? ` (${e.roadName})` : ""}`);
-  const other = f.edges.filter((e) => !e.isRoad);
+  const road = f.roadEdges.map((e) => `${e.side}측 ${e.length}m — ${e.neighbor}${e.roadWidth ? ` 폭 ${e.widthUncertain ? "최대 " : "약 "}${e.roadWidth}m` : ""}${e.planRoad ? ` [${e.planRoad}]` : ""}${e.roadName ? ` (${e.roadName})` : ""}`);
+  const fac = f.edges.filter((e) => e.facility).map((e) => `${e.side}측 ${e.length}m — ${e.neighbor} = ${e.facility} 결정 필지 (차량 출입 불가 가능 · 너머 도로는 보행 접근만)`);
+  const other = f.edges.filter((e) => !e.isRoad && !e.facility);
   return [
     road.length ? `· 지적 접도: ${road.join(" · ")}` : "· 지적 접도: 도로 지목 필지에 닿는 경계 없음 (맹지 가능 — 통로·사도 확인)",
+    ...fac.map((x) => `· ${x}`),
     other.length ? `· 그 외 경계: ${[...new Set(other.map((e) => `${e.side} ${e.neighbor ?? "미확인"}`))].join(" · ")}` : "",
   ].filter(Boolean);
 }
