@@ -1360,7 +1360,7 @@ function applySetbackAnnex(rows: Map<string, ReviewRow>, review: SiteReviewResul
   };
   // 괄호 속 '다만 …' 예외(역사문화환경 보존지역·정비구역 등)는 원문으로 넘기고 용도별 거리만
   let hadExcept = false;
-  const short = (v: string) => v.replace(/\(\s*다만[^)]*\)/g, () => { hadExcept = true; return ""; })
+  const short = (v: string) => v.replace(/\(\s*다만[^)]*\)|\([^)]*제외한다\.?\)/g, () => { hadExcept = true; return ""; })
     .replace(/제곱미터/g, "㎡").replace(/미터/g, "m").replace(/\s*[•]\s*|\s+-\s+/g, " · ").replace(/\s+/g, " ").replace(/^\s*·\s*/, "").trim();
   const commercial = /상업/.test(zoneName);
   const lines: string[] = [];
@@ -1376,7 +1376,17 @@ function applySetbackAnnex(rows: Map<string, ReviewRow>, review: SiteReviewResul
       const body = short(apt.replace(/^공동주택\s*/, "").replace(/다만,?\s*상업지역에[^.]*?제외한다\.?/, ""));
       parts.push(`**공동주택** ${body}${sprinklerExempt ? (commercial ? " — 상업지역이라 스프링클러 등 설치 시 적용 제외" : "") : ""}`);
     }
-    if (off) { picks.push(off); parts.push(`**오피스텔(업무시설)** ${short(off.replace(/^[^·•]*?업무시설[^·•]*?(?=\s*[•·]|\d)/, ""))}`); }
+    if (off) {
+      picks.push(off);
+      // 업무시설 항목은 여러 용도를 나열한 문장이라 거리 수치만 뽑는다
+      const plain = off.replace(/\([^()]*(?:\([^()]*\)[^()]*)*\)/g, "");
+      const areas = [...plain.matchAll(/([\d,]+)\s*제곱미터\s*이상인\s*경우/g)].map((m) => m[1]);
+      const dists = [...plain.matchAll(/-\s*(\d+(?:\.\d+)?)\s*미터\s*이상/g)].map((m) => m[1]);
+      const tiers = areas.length && areas.length === dists.length ? areas.map((a, i) => `바닥면적 ${a}㎡ 이상 ${dists[i]}m`).join(" · ")
+        : dists.length ? `${dists[0]}m 이상` : "원문 확인";
+      const ex = /지구단위계획구역[^)]*건축한계선[^)]*예외/.test(off) ? " (지구단위계획 건축한계선 3m 이상 지정 구역은 예외)" : "";
+      parts.push(`**오피스텔(업무시설)** ${tiers}${ex}`);
+    }
     else parts.push("**오피스텔(업무시설)** 해당 기준 없음");
     lines.push(`${label}: ${parts.join(" / ")}`);
   }
