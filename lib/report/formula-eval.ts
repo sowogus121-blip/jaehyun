@@ -78,7 +78,7 @@ function parse(toks: Tok[]): Node {
   const bin = (lvl: number): Node => {
     if (lvl === levels.length) return unary();
     let l = bin(lvl + 1);
-    while (peek()?.t === "op" && levels[lvl].includes(peek()!.v)) { const op = toks[p++].v; l = { k: "bin", op, l, r: bin(lvl + 1) }; }
+    while (peek()?.t === "op" && levels[lvl].includes(String(peek()!.v))) { const op = String(toks[p++].v); l = { k: "bin", op, l, r: bin(lvl + 1) }; }
     return l;
   };
   const unary = (): Node => {
