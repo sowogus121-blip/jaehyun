@@ -402,7 +402,9 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
 
   const checks: Check[] = [
     { label: "건폐율", limit: `${bcrV}% 이하`, planned: `${fmt(plannedBcr, 2)}%`, ok: plannedBcr <= bcrV + 1e-6 },
-    { label: "용적률", limit: `${fmt(farV)}% 이하 (${farLabel})`, planned: `${fmt(plannedFar, 2)}%`, ok: plannedFar <= farV + 1e-6 },
+    mixedNote
+      ? { label: "용적률", limit: `전체 ${fmt(mixedNote.totalFar)}% 이하 · 주거 ${fmt(farV)}% 이하 (${farLabel})`, planned: `전체 ${fmt(plannedFar, 2)}%`, ok: plannedFar <= mixedNote.totalFar + 0.5 }
+      : { label: "용적률", limit: `${fmt(farV)}% 이하 (${farLabel})`, planned: `${fmt(plannedFar, 2)}%`, ok: plannedFar <= farV + 1e-6 },
     { label: "층수", limit: floorLimit !== null ? `${floorLimit}층 이하` : "제한 미확정", planned: `지상 ${floorsAbove}층`, ok: floorLimit !== null ? floorsAbove <= floorLimit : null },
     ...(maxHeight ? [{ label: "높이", limit: `${maxHeight}m 이하`, planned: `${fmt(heightEstimate)}m`, ok: heightEstimate <= maxHeight }] : []),
     ...(offCap ? [{ label: "오피스텔 바닥면적", limit: `${fmt(offCap)}㎡ 미만 (조례)`, planned: `${fmt(aboveGroundArea)}㎡`, ok: aboveGroundArea < offCap }] : []),

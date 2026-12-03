@@ -17,7 +17,7 @@ export function keyIssuesRow(rows: Map<string, ReviewRow>): ReviewRow | null {
   // 1. 용도: 공동주택·도생 단독 불가 → 주거복합
   if (p.useApartment === "conditional" || p.useUrban === "conditional") {
     const cap = p.residentialFarCap, capR = p.residentialFarCapRelaxed, nr = p.nonResidentialMinRatio;
-    items.push(`공동주택·도시형생활주택은 단독 건축 불가 → 주거복합만 (주거 외 용도 연면적 ${nr ?? 10}% 이상${cap ? ` · 주거 부분 용적률 ${cap}%${capR ? `, 임대 추가 시 ${capR}%` : ""}` : ""}) · 오피스텔은 주거 외 용도로 안 침 [→ 건축행위 가능 여부]`);
+    items.push(`공동주택·도시형생활주택은 단독 건축 불가 → 주거복합만 (주거 외 용도 연면적 ${nr ?? 10}% 이상${cap ? ` · 주거 부분 용적률 ${cap}%${capR ? `, 임대 추가 시 ${capR}%` : ""}` : ""}) · ${/주거용 외 용도'로 볼지/.test(get("plan.use")?.content ?? "") ? "오피스텔을 주거 외 용도로 볼지는 허가권자 해석" : "오피스텔은 주거 외 용도로 안 침"} [→ 건축행위 가능 여부]`);
     cite("plan.use");
   } else if (p.useApartment === "prohibited" || p.useUrban === "prohibited") {
     items.push(`공동주택 ${V(p.useApartment)} · 도시형생활주택 ${V(p.useUrban)} [→ 건축행위 가능 여부]`); cite("plan.use");
