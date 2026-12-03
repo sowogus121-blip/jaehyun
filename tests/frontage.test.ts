@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeFrontage, annotateRoadEdges, frontageLines, type CadastralParcel, type LonLat } from "../lib/review/frontage";
+import { analyzeFrontage, annotateRoadEdges, capRoadWidthsBySiteRoads, frontageLines, type CadastralParcel, type LonLat } from "../lib/review/frontage";
 import { extractLhKeyClauses } from "../lib/review/lh-key-clauses";
 
 // 경위도 근사: 위도 37.54에서 1m ≈ 경도 1.1327e-5°, 위도 9.0466e-6°
@@ -67,5 +67,17 @@ describe("접한 '도로' 필지의 토지이용계획 보정", () => {
     const lines = frontageLines(f).join("\n");
     expect(lines).toContain("공공공지 결정 필지");
     expect(lines).toContain("폭 최대 20m");
+  });
+});
+
+describe("교차로 묶음 도로 필지 폭 과대 추정 보정", () => {
+  it("대지가 접한 도시계획도로 결정 폭(중로2류 20m)으로 상한", () => {
+    const parcels: CadastralParcel[] = [
+      { pnu: "S", jibun: "336-2", jimok: "대", rings: rect(0, 0, 30, 36) },
+      { pnu: "R", jibun: "333", jimok: "도", rings: rect(-60, -20, 0, 60) },
+    ];
+    const f = capRoadWidthsBySiteRoads(analyzeFrontage(parcels, ["S"])!, [{ name: "중로2류(폭 15m~20m)", conflict: "접함" }]);
+    expect(f.roadEdges[0].roadWidth).toBe(20);
+    expect(f.roadEdges[0].widthUncertain).toBe(true);
   });
 });

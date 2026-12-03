@@ -129,6 +129,22 @@ export function annotateRoadEdges(f: FrontageResult, designationsOf: (pnu: strin
   return f;
 }
 
+/**
+ * 도로 필지가 교차로·여러 노선을 한 필지로 묶은 경우(필지 자체엔 도로 결정이 '접함'만) 지적 폭이 과대 추정된다.
+ * 대지가 접한(접함·저촉) 도시계획도로 중 가장 넓은 결정 폭보다 5m 넘게 크면 그 결정 폭으로 상한.
+ */
+export function capRoadWidthsBySiteRoads(f: FrontageResult, siteDesignations: Array<{ name: string; conflict: string | null }>): FrontageResult {
+  const uppers = siteDesignations.map((d) => d.name.replace(/\s+/g, "").match(/(?:광로|대로|중로|소로)\d류\(폭(\d+)m?~(\d+)m?\)/)).filter(Boolean).map((m) => Number(m![2]));
+  if (!uppers.length) return f;
+  const cap = Math.max(...uppers);
+  for (const e of f.roadEdges) {
+    if (!e.planRoad && e.roadWidth !== null && e.roadWidth > cap + 5) { e.roadWidth = cap; e.widthUncertain = true; }
+  }
+  const widths = f.roadEdges.map((e) => e.roadWidth).filter((w): w is number => w !== null);
+  f.maxRoadWidth = widths.length ? Math.max(...widths) : null;
+  return f;
+}
+
 /** 접도 요약 한 줄 */
 export function frontageLines(f: FrontageResult): string[] {
   const road = f.roadEdges.map((e) => `${e.side}측 ${e.length}m — ${e.neighbor}${e.roadWidth ? ` 폭 ${e.widthUncertain ? "최대 " : "약 "}${e.roadWidth}m` : ""}${e.planRoad ? ` [${e.planRoad}]` : ""}${e.roadName ? ` (${e.roadName})` : ""}`);
