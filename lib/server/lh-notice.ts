@@ -191,8 +191,14 @@ export async function findLatestLhPurchaseNotice(district:string,regionContext="
   const seoulRegionalFallback=found.length===0 && /^서울(?:특별시)?(?:\s|$)/.test(regionContext)
     ? allPages.flatMap(html=>parseLhPurchaseList(html,"서울")).filter(c=>/서울지역(?:본부)?/.test(c.title)) : [];
   const matchedByRegion=seoulRegionalFallback.length>0;
+  const today0=new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Seoul"}).replace(/-/g,".");
+  const openNow=(c:{publishedAt:string;closesAt:string})=>c.publishedAt<=today0&&c.closesAt>=today0;
+  // 지역 공고가 모두 마감됐으면, 본사가 게시한 현재 '사전 공고'(수도권/비수도권 표준공고문)를 기준 공고로 쓴다
+  const capital=/^(서울|인천|경기)/.test(regionContext.trim());
+  const hqPreview=[...found,...seoulRegionalFallback].some(openNow) ? [] : allPages.flatMap(html=>parseLhPurchaseList(html,"매입약정"))
+    .filter(c=>/사전\s*공고/.test(c.title) && (capital ? !/비수도권/.test(c.title) : /비수도권/.test(c.title)) && openNow(c));
   const seen=new Set<string>();
-  const candidates=[...found,...seoulRegionalFallback].filter(c=>!seen.has(c.id)&&Boolean(seen.add(c.id)));
+  const candidates=[...hqPreview,...found,...seoulRegionalFallback].filter(c=>!seen.has(c.id)&&Boolean(seen.add(c.id)));
   if(!candidates.length){
     if(failures.length)throw new Error("LH 공식 공고 목록 추가 페이지 조회 실패");
     boardCache.set(cacheKey,{time:Date.now(),notice:null});return null;
@@ -234,6 +240,7 @@ export async function findLatestLhPurchaseNotice(district:string,regionContext="
     rules:identified?verifiedFourth:null, extractedCriteria, textAnalysisStatus, exclusions, keyClauses,
     warnings:identified?["면적·세대규모의 일반 공고기준과 입지·주차 특례는 별도 조건을 구분해 적용합니다.","역세권 500m, 인허가 가능 용도, 규제지역 및 LH 매입 여부는 해당 필지에 대해 아직 검증되지 않았습니다."]:
       [...(matchedByRegion?["서울지역 공식 공고를 지역명으로 찾았으나 해당 자치구의 실제 공고 대상 여부는 공고문에서 확인해야 합니다."]:[]),
+      ...(hqPreview.some(h=>h.id===entry.id)?["지역본부 공고가 모두 마감되어 본사 사전 공고(표준공고문)를 기준으로 함 — 접수 일정·장소는 해당 지역본부 공고를 따름"]:[]),
       "해당 지역 공고에서 발췌한 문구는 검토 후보이며 적용요건을 검증하기 전 숫자를 계산에 확정 적용하지 않습니다.",...(automaticPdfWarning?[automaticPdfWarning]:[])],
   };
   boardCache.set(cacheKey,{time:Date.now(),notice});

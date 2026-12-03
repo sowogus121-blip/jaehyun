@@ -568,7 +568,61 @@ const uijeongbu2nd: LibraryEntry = {
   ],
 };
 
-export const LIBRARY: LibraryEntry[] = [seoulSemiIndustrial, seoulCommercialMixed, seoulRentalRelax, cheonhoSeongnae, cheongjuCommercial, cheongjuParking, osongBiopolis, osong1Plan, uijeongbu2nd];
+
+// ───────── 안양시 ─────────
+const ANYANG_PLAN_URL = "https://www.law.go.kr/자치법규/안양시도시계획조례";
+const anyangPlan = (article: string, excerpt: string, highlights: string[]): SourceRef => ({
+  title: "안양시 도시계획 조례", article, effectiveDate: "2026-03-31", url: ANYANG_PLAN_URL, excerpt, highlights, kind: "ordinance",
+});
+/** 안양시 상업지역 주상복합 용도용적제 (조례 제50조제2항, 별표 17 — 2024.9.27 개정). 공동주택 비율(연면적, 주차장 제외)별 전체 용적률 */
+export const ANYANG_MIXED_FAR: Array<{ min: number; max: number; general: number; central?: number }> = [
+  { min: 80, max: 90, general: 450 }, { min: 70, max: 80, general: 500 }, { min: 60, max: 70, general: 550 }, { min: 50, max: 60, general: 600 },
+  { min: 40, max: 50, general: 650, central: 700 }, { min: 30, max: 40, general: 700, central: 800 }, { min: 20, max: 30, general: 750, central: 900 }, { min: 0, max: 20, general: 800, central: 1000 },
+];
+const anyangCommercial: LibraryEntry = {
+  id: "anyang-general-commercial",
+  title: "안양시 일반상업지역 (도시계획 조례 별표 8·17, 제29·33·37조)",
+  checkedAt: "2026-12-03",
+  match: (ctx) => inCity(ctx, "안양시") && singleZone(ctx, "일반상업지역"),
+  rows: (ctx) => {
+    // 주거 연면적을 최대로 하는 구간: 공동주택 90% 미만 → 전체 450% → 주거 약 404%
+    const best = ANYANG_MIXED_FAR.map((b) => ({ ...b, res: Math.floor(b.general * (b.max - 0.1) / 100) })).sort((a, b) => b.res - a.res)[0];
+    return [
+      {
+        id: "plan.use",
+        content: [
+          "**공동주택: 조건부 (주거복합만) · 도시형생활주택: 조건부 (주거복합만) · 오피스텔: 가능**",
+          "· 공동주택 단독 불가: 공동주택 부분이 연면적의 90% 미만인 주거복합만 가능 (조례 별표 8 제1호)",
+          `· 주거복합 용적률은 공동주택 비율에 따라 낮아짐 (별표 17, 주차장 면적 제외): 80~90% 미만 450% · 70~80% 500% · 60~70% 550% · 50~60% 600% · 40~50% 650% · 30~40% 700% · 20~30% 750% · 20% 미만 800%`,
+          `· 주거 연면적이 가장 큰 경우: 공동주택 90% 미만 × 450% → 주거 약 ${best.res}% + 비주거 약 ${450 - best.res}%`,
+          "· 오피스텔만 지으면 공동주택 비율 0% → 800% (오피스텔을 '주거용 외 용도'로 볼지는 허가권자 해석)",
+        ].join("\n"),
+        law: "안양시 도시계획 조례 제28조 별표 8, 제50조제2항 별표 17",
+        note: "용도용적제: 공동주택 비율이 높을수록 전체 용적률이 낮아짐 · LH는 상업지역 필수 근생은 제외하고 매입 가능",
+        status: "verified",
+        params: { useApartment: "conditional", useUrban: "conditional", useOfficetel: "allowed", residentialFarCap: best.res, nonResidentialMinRatio: 10 },
+        sources: [
+          anyangPlan("별표 8", "1.「건축법 시행령」별표1 제2호의 공동주택[공동주택과 주거용 외의 용도가 복합된 건축물로서 공동주택 부분의 면적이 연면적의 합계의 90퍼센트 미만의 것은 제외한다]", ["90퍼센트 미만"]),
+          anyangPlan("별표 17", "상업지역내 주상복합건축물의 용적률: 공동주택 비율 80 이상~90 미만 450% 이하 … 20 미만 800% 이하 (* 연면적 산정시 주차장 면적 제외)", ["450%", "800%"]),
+        ],
+      },
+      ...([{
+        id: "zone.landscape",
+        content: [
+          "· 시가지경관지구: 경관도로 건축선에서 2m 이상 띄어 건축 (조례 제37조) · 2층 이상 (제33조) · 공장·창고·자동차관련시설 등 불허 (제29조③ — 주택·오피스텔은 해당 없음)",
+          "· 건폐율·용적률은 용도지역 기준 그대로 (제30조②·제31조 단서)",
+          "· 중점경관관리구역: 경관심의 대상 여부 확인 (형태·색채 제한 가능, 제38조)",
+        ].join("\n"),
+        law: "안양시 도시계획 조례 제29·30·31·33·37·38조",
+        note: "시가지경관지구는 필지 일부 저촉 — 경관도로(관악대로변) 쪽 2m 후퇴",
+        status: "verified" as const,
+        sources: [anyangPlan("제37조", "경관지구에서의 건축물은 경관도로의 건축선으로부터 2미터 이상의 떨어진 거리를 두고 건축하여야 한다.", ["2미터 이상"])],
+      }]),
+    ];
+  },
+};
+
+export const LIBRARY: LibraryEntry[] = [seoulSemiIndustrial, seoulCommercialMixed, seoulRentalRelax, cheonhoSeongnae, cheongjuCommercial, cheongjuParking, osongBiopolis, osong1Plan, uijeongbu2nd, anyangCommercial];
 
 /** 결정조서 지번 대조로 획지를 자동 확정할 수 있는 구역의 획지번호 (없으면 "") */
 export function autoBlockOf(address: string): string {
