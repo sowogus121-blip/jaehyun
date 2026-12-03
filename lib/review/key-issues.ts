@@ -60,7 +60,7 @@ export function keyIssuesRow(rows: Map<string, ReviewRow>): ReviewRow | null {
   else if (typeof roadLen === "number" && roadLen > 0) {
     const open = noVeh > 0 ? Math.max(0, Math.round(roadLen - noVeh)) : roadLen;
     if (noVeh > 0 && open < 6) add("접도", `도로 접한 면 대부분 차량출입불허 → 진입로 없음(공동개발·계획 변경)`, "건축한계선·차량출입", "plan.lines");
-    else add("접도", `차량 출입 ${roadsShort}만${noVeh > 0 ? ` (출입불허 ${noVeh}m 제외)` : ""}${facShort ? ` · ${facShort}은 차량 불가` : ""}`, "접도 조건", "site.road");
+    else add("접도", `차량 출입 ${roadsShort}만${noVeh > 0 ? ` (출입불허 ${noVeh}m 제외)` : ""}${facShort ? ` · ${facShort} 쪽은 차량 불가` : ""}`, "접도 조건", "site.road");
   } else if (ln && /차량출입불허|직접 차량출입 불허/.test(ln.content)) add("접도", "차량출입불허구간 있음 → 다른 접도 면 확인", "건축한계선·차량출입", "plan.lines");
   const setback = (ln?.content ?? "").split("\n").map(strip).find((l) => /건축지정선|건축한계선/.test(l));
   if (setback) add("건축선", setback.replace(/\s*\(.*?\)\s*$/, "") + (/\((.*?)\)/.test(setback) ? ` (${setback.match(/\((.*?)\)/)![1]})` : ""), "건축한계선·차량출입", "plan.lines");
@@ -93,7 +93,7 @@ export function keyIssuesRow(rows: Map<string, ReviewRow>): ReviewRow | null {
   if (lk && /사전컨설팅/.test(lk.content)) lh.push("50호 이상 사전컨설팅");
   const ex = get("lh.exclusions");
   const exLines = (ex?.content ?? "").split(/\n|(?=[①-⑳] )/).map((l) => strip(l)).filter((l) => /^[①-⑳]\s*(해당|매입제외|조건부|현장 확인)/.test(l));
-  if (ex) lh.push(exLines.length ? `매입제외 확인: ${exLines.slice(0, 2).map((l) => l.replace(/\s*—\s*/, " ").slice(0, 60)).join(" / ")}` : "매입제외 해당 없음");
+  if (ex) lh.push(exLines.length ? `매입제외 확인: ${exLines.slice(0, 2).map((l) => { const [no, what] = l.split(/\s*—\s*/); return `${no.slice(0, 1)} ${(what ?? no.slice(1)).replace(/^민간 사격장\s*/, "").slice(0, 40)}${/현장 확인/.test(no) ? " 확인" : ""}`; }).join(" / ")}` : "매입제외 해당 없음");
   if (p.lhExcavationDepth) lh.push(`굴착깊이 ${p.lhExcavationDepth}m 이상이면 매입제외(지하 5층≈19m)`);
   if (lh.length) { add("LH", lh.join(" · "), "LH 공고", lk ? "lh.key" : "lh.exclusions"); if (ex) cite("lh.exclusions"); }
 
