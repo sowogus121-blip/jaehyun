@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
     wb.views = [{ x: 0, y: 0, width: 20000, height: 12000, firstSheet: 0, activeTab: 0, visibility: "visible" }];
     for (const w of wb.worksheets) w.views = [{ state: "normal", showGridLines: false, zoomScale: 55, zoomScaleNormal: 55, activeCell: "A1" } as ExcelJS.WorksheetView];
     const buffer = await fixForExcel(await wb.xlsx.writeBuffer() as ArrayBuffer);
-    return new NextResponse(buffer as ArrayBuffer, {
+    return new NextResponse(new Uint8Array(buffer), {
       headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": "attachment; filename=overview.xlsx" },
     });
   } catch (error) {
