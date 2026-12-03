@@ -337,7 +337,11 @@ export function runScenario({ params, candidates, scenario, assumptions: a, site
     const lhv = params[keys.lh]?.value as UseVerdict | undefined;
     if (ord === "prohibited") blockers.push("조례상 해당 용도 기계식주차 설치 불가");
     else if (!ord) conditions.push("검토요망: 조례상 기계식 제한 조항 미확인 — 제한 없는 것으로 보고 우선 반영 (조례·주차장법 시행규칙 기계식 설치기준 확인)");
-    if (lh && lhv === "prohibited") blockers.push(`LH 기계식주차 인수 대상 아님${params[keys.lh]?.note ? ` (${String(params[keys.lh]!.note).replace(/^불가:\s*/, "").slice(0, 120)})` : ""}`);
+    if (lh && lhv === "prohibited") {
+      const okUses = ([["urban", "도시형생활주택"], ["officetel", "주거용 오피스텔"], ["apartment", "공동주택"]] as const)
+        .filter(([u]) => params[VERDICT_KEY[u].lh]?.value && params[VERDICT_KEY[u].lh]?.value !== "prohibited").map(([, n]) => n);
+      blockers.push(`LH 기계식주차 불가: LH 공고상 기계식은 ${okUses.length ? okUses.join("·") : "허용 요건 충족 주택유형"}만 허용 — ${USE_SHORT[scenario.use]}는 전부 자주식으로 계획 (기계식이 필요하면 ${okUses.join("·") || "다른 주택유형"}으로 변경)`);
+    }
     else if (lh && !lhv) conditions.push("LH 기계식 인수기준 미확정");
     if (lh && lhv !== "prohibited" && params.transitReview?.value === "review") conditions.push("검토요망: LH 기계식 — 역세권 경계 거리(500m 초과 50m 이내)로 우선 반영 · 출구 위치·LH 인정 확인");
     if (ord !== "prohibited" && !(lh && lhv === "prohibited")) {
