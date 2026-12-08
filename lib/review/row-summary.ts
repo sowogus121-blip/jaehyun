@@ -101,6 +101,7 @@ export function rowSummary(row: ReviewRow): string {
       const chk = L.filter((l) => /^[①-⑳]\s*(조건부|현장 확인)/.test(l));
       return bad.length ? `매입제외 해당 ${bad.length}건` : chk.length ? `해당 없음 · 확인 ${chk.length}건 (${chk.map((l) => l.slice(0, 1)).join("")})` : "해당 없음";
     }
+    case "lh.guide": return "층고 2.8m · 50대↑ 램프 2차선 6m · 150호↑ 관리사무소 · 10% 변경 시 재심의";
     case "lh.key": {
       const d = c.match(/D-(\d+)/)?.[0];
       return [d ? `마감 ${d}` : "", /근린생활시설/.test(c) ? "근생 매입 안 함" : "", /사전컨설팅/.test(c) ? "사전컨설팅" : ""].filter(Boolean).join(" · ") || clip(first);
