@@ -68,6 +68,7 @@ export const ROW_ORDER: Array<{ id: string; group: string; sub?: string; section
   { id: "lh.community", group: "LH 공고", sub: "커뮤니티·관리", section: "lh" },
   { id: "lh.exclusions", group: "LH 공고", sub: "매입제외 대조", section: "lh" },
   { id: "lh.key", group: "LH 공고", sub: "공고 전문 핵심조항", section: "lh" },
+  { id: "lh.guide", group: "LH 공고", sub: "설계 가이드라인(’26.9)", section: "lh" },
 ];
 
 const fmt = (n: number) => n.toLocaleString("ko-KR", { maximumFractionDigits: 2 });
@@ -858,6 +859,27 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
     params: rules ? { lhCommunityThreshold: rules.communityThreshold, lhCommunitySqmPerHome: 1 } : undefined,
     sources: noticeSource ? [noticeSource] : [],
   });
+
+  if (lh) {
+    // LH 신축 매입임대 설계 가이드라인 2026.9 개정 (reference/lh-design-guideline-2026-09.md) — 규모·배치를 바꾸는 항목만
+    put({
+      id: "lh.guide",
+      content: [
+        "· 층고 2.8m · 반자 2.3m (상향은 LH 협의) — 연번 74",
+        "· 4층 이상 또는 고령자형은 엘리베이터 필수(미설치 매입제외) — 연번 15",
+        "· 주차 50대 이상이면 램프 2차선·폭 6m, 막다른 곳 회차공간 2.5×5m — 연번 109·110",
+        "· 지하 PIT 하부 유효 1.8m · 전기실 최하층 설치 금지(KDS 32 10 11) — 연번 105, 설명회",
+        "· 공동주택 50세대·오피스텔 150호 이상: 관리사무소 + 근로자 휴게시설(6㎡ 이상) — 연번 99",
+        "· 근생 복합 시 출입구·계단·승강기 분리 · 커뮤니티는 지상 1층 원칙 — 연번 43·94",
+        "· 기계식은 엘리베이터·평면왕복·다층순환만, 타워 위 세대 금지 · 카리프트 정류장 1면·O.H 4m — 연번 112·115·117·118",
+        "· 재심의: 세대수·전용합계·연면적 10% 이상 증감, 주차·코어·주동 변경 — 설명회",
+      ].join("\n"),
+      law: "LH 신축 매입임대주택 설계 가이드라인 (2026.9 개정) · 2026 하반기 매입사업 설명회",
+      note: "원문 365항은 reference/lh-design-guideline-2026-09.md",
+      status: "verified",
+      sources: [{ title: "LH 신축 매입임대주택 설계 가이드라인(2026.9 개정)", url: "https://apply.lh.or.kr", excerpt: "사용자 제공 원본(2-1 개정전문·2-2/2-3 붙임자료·설명회 발표자료)에서 추출 — 저장: reference/lh-design-guideline-2026-09.md" } as SourceRef],
+    });
+  }
 
   // ── 검증 근거 라이브러리 (우선 적용) ──
   const libRows = new Set<string>();
