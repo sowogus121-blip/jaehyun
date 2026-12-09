@@ -8,7 +8,7 @@ import { NUMERIC_PARAMS, PARAM_LABEL, VERDICT_PARAMS, resolveParams } from "@/li
 import { lookupHint, officialLinks } from "@/lib/review/lookup-hints";
 import { buildChecklist, checklistSummary, CHECK_LABEL, sourceStatuses, type SourceState } from "@/lib/review/checklist";
 import { citeLine, prettyArticle } from "@/lib/report/format";
-import { rowSummary } from "@/lib/review/row-summary";
+import { rowSummary, noteLine } from "@/lib/review/row-summary";
 import { findMetroOrdinanceRules, findMetroOrdinanceSource } from "@/lib/metro-ordinance-catalog";
 import { findLhGuidelines, findMetroAnnexRecords } from "@/lib/metro-annex-lh-catalog";
 import { findDistrictPlanEvidence } from "@/lib/district-plan-sources";
@@ -277,7 +277,7 @@ export function LegalTable({ rows, selected, onSelect, print = false, fold = fal
           {row.sub && <th className="g sub">{row.sub}</th>}
           <td className="content">{row.id === "summary.key" || (print && !fold) ? <Emph text={content} /> : <RowFold row={row} />}</td>
           <td className="law">{prettyArticle(row.law).split("\n").map((l, k) => <span className="line" key={k}>{l}</span>)}</td>
-          <td className="note"><div>{/^(불가:[^·]*·\s*)?검토요망/.test(row.note) && <span className="review-flag">검토요망</span>} {print && !fold ? <Emph text={row.note} /> : null}</div>{print && row.status === "candidate" && <span className="line flag">※ 원문 대조 필요</span>}</td>
+          <td className="note"><div>{/^(불가:[^·]*·\s*)?검토요망/.test(row.note) && <span className="review-flag">검토요망</span>} {print && !fold ? <Emph text={row.note} /> : row.id !== "summary.key" && noteLine(row.note) ? <span className="note-line"><Emph text={noteLine(row.note)} /></span> : null}</div>{print && row.status === "candidate" && <span className="line flag">※ 원문 대조 필요</span>}</td>
           {!print && <td className="status"><StatusChip status={row.status} compact />{row.sources.length > 0 && <small>{row.sources.length}건</small>}{row.edited && <small className="edited">수정</small>}</td>}
         </tr>;
       })}

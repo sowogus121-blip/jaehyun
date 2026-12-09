@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rowSummary } from "../lib/review/row-summary";
+import { noteLine, rowSummary } from "../lib/review/row-summary";
 import { tableSetback } from "../lib/review/build-rows";
 import type { ReviewRow } from "../lib/review/types";
 
@@ -37,6 +37,11 @@ describe("행별 결론 한 줄 (요약본)", () => {
     ]);
     expect(tableSetback(raw, "제3종일반주거지역")?.lines[1]).toContain("5m (15층 이하 3m)");
     expect(tableSetback("1. 건축선 … 가. 공동주택 • 아파트 : 3미터 이상", "")).toBeNull();
+  });
+  it("비고 칸: 판정·거리만 남기고 상투 문구 제외", () => {
+    expect(noteLine("불가(청년형): 역 출구·대학 교문 500m 밖 · 고령자형은 입지 무관 · 안양역 역사 중심까지 직선 999m · 조문 자동 수집 · 내용 확인 후 수치 입력·확정"))
+      .toBe("불가(청년형): 역 출구·대학 교문 500m 밖 · 고령자형은 입지 무관 · 안양역 역사 중심까지 직선 999m");
+    expect(rowSummary(r("bld.amenity", "**LH 공고: 경비실 50세대 이상 · 관리사무소 150세대 이상 (3인 이상 사무공간 + 종사자 휴게실)**\n…"))).toContain("관리사무소 150세대↑");
   });
   it("결론이 60자를 넘지 않게", () => {
     const long = "가".repeat(200);
