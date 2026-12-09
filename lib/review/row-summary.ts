@@ -45,20 +45,31 @@ export function rowSummary(row: ReviewRow): string {
       return b || f ? `건폐율 ${b ?? "-"}% · 용적률 ${f ?? "-"}%` : clip(first);
     }
     case "plan.relax": {
-      if (/해당 없음/.test(c) && /완화 없이/.test(c)) return "완화 미적용 (기본 용적률)";
+      if (/^\**완화 미적용|완화 없이 기본 용적률/.test(c.trim()) || (/해당 없음/.test(c) && /완화 없이/.test(c))) return "완화 미적용 (기본 용적률)";
+      if (/조례 완화 조항 있음/.test(c)) return clip(first, 70);
       const r = L.find((l) => /\d+%/.test(l));
       return clip(r ?? first);
     }
-    case "plan.height": return clip(first.replace(/\s*—.*$/, ""), 60);
+    case "plan.height": return /^높이 제한 없음/.test(first) ? clip(first.replace(/^높이 제한 없음 — 고도지구·가로구역 최고높이 지정 없음 · /, "높이 제한 없음 — "), 70) : clip(first.replace(/\s*—.*$/, ""), 60);
     case "plan.lines": return clip(L.filter((l) => /선|출입/.test(l)).slice(0, 1).join("") || first);
     case "type.urban": return "욕실·부엌 독립 · 지하층 세대 금지";
-    case "type.approval": return /30세대/.test(c) ? "30세대 이상이면 사업계획승인 (미만은 건축허가)" : clip(first);
+    case "type.approval": {
+      if (/주상복합\(주택 연면적 90% 미만/.test(first)) return "주상복합(주택 90% 미만·300세대 미만) → 건축허가";
+      return /30세대/.test(c) ? "30세대 이상이면 사업계획승인 (미만은 건축허가)" : clip(first);
+    }
     case "bld.sunlight": return clip(first);
     case "bld.spacing": {
       const t = L.find((l) => /채광창 벽면 앞/.test(l));
       return t ? t.replace("채광창 벽면 앞 이격: 건축물 각 부분 ", "채광창 앞 ") : clip(first);
     }
     case "bld.setback": {
+      if (L.some((l) => /^(건축선|인접대지경계선)에서: 공동주택/.test(l))) {
+        const pick = (l: string, key: RegExp) => {
+          const seg = l.split(" / ").find((x) => key.test(x)) ?? "";
+          return /적용 제외/.test(seg) ? "제외" : seg.match(/(\d+(?:\.\d+)?)m/)?.[0] ?? "-";
+        };
+        return L.filter((l) => /^(건축선|인접대지경계선)에서:/.test(l)).map((l) => `${/^건축선/.test(l) ? "건축선" : "인접대지"} 공동주택 ${pick(l, /공동주택/)}·오피스텔 ${pick(l, /오피스텔/)}`).join(" / ");
+      }
       const out = L.map((l) => {
         const side = /^건축선/.test(l) ? "건축선" : /^인접/.test(l) ? "인접대지" : "";
         const apt = num(l, /공동주택\s*-?\s*아파트\s*:?\s*(\d+(?:\.\d+)?)m/);
@@ -71,9 +82,9 @@ export function rowSummary(row: ReviewRow): string {
       const p = num(c, /2천\s*㎡\s*이상[^%]*?(\d+)%/) ?? num(c, /(\d+)%\s*이상/);
       return p ? `대지면적의 ${p}% 이상 (연면적 2천㎡ 이상)` : clip(first);
     }
-    case "bld.openspace": return /5,000㎡|5천/.test(c) ? "업무시설(오피스텔) 5,000㎡ 이상이면 대상" : clip(first);
-    case "bld.amenity": return "세대수 기준 관리사무소·주민공동시설 등";
-    case "bld.safety": return "직통·피난계단, 6층 이상 승강기";
+    case "bld.openspace": return /^(오피스텔 안: 대상|대상 아님)/.test(first) ? clip(first.replace(/ \(오피스텔 바닥면적.*$/, ""), 70) : /5,000㎡|5천/.test(c) ? "업무시설(오피스텔) 5,000㎡ 이상이면 대상" : clip(first);
+    case "bld.amenity": return /^LH:/.test(first) ? "LH: 50세대↑(오피스텔 150호↑) 관리사무소·휴게시설 · 커뮤니티 지상1층" : clip(first, 70);
+    case "bld.safety": return /^승강기/.test(first) ? clip(first.replace(/ · 직통계단.*$/, ""), 70) : "직통·피난계단, 6층 이상 승강기";
     case "bld.access": return "장애인 편의시설·전용주차 설치";
     case "bld.noise": return /65/.test(c) ? "실외 65dB 미만 (도시지역 실내 45dB 예외)" : clip(first);
     case "bld.green": return "녹색건축·ZEB 인증 대상 여부 확인";
@@ -90,6 +101,7 @@ export function rowSummary(row: ReviewRow): string {
       return t ? `전용 ${t[1]}㎡ ${t[2]} ${t[3]}대/${row.id === "park.officetel" ? "호" : "세대"} (구간별)` : clip(first);
     }
     case "park.lh03": {
+      if (/^(고령자형만|청년형·고령자형|고령자형은 입지)/.test(first)) return clip(first.replace(/\s*\(전용 29~30㎡ 미만·승강기 필수\)/, ""), 70) + " · 오피스텔 제외";
       const note = row.note ?? "";
       return /청년형 미적용|미충족/.test(note) ? "0.3대/호 — 고령자형만 (청년형은 역 500m 밖)" : /충족|within/.test(note) ? "0.3대/호 — 청년·고령자형 (전용 30㎡ 미만)" : "조건 충족 시 0.3대/호 (전용 30㎡ 미만)";
     }
