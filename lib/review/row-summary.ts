@@ -97,8 +97,7 @@ export function rowSummary(row: ReviewRow): string {
     }
     case "park.ordinance": return "용도별 부설주차장 기준";
     case "park.apartment": case "park.urban": case "park.officetel": {
-      const t = c.match(/전용\s*(\d+)㎡\s*(미만|이하)\s*(?:세대|호)당\s*([\d.]+)대/);
-      return t ? `전용 ${t[1]}㎡ ${t[2]} ${t[3]}대/${row.id === "park.officetel" ? "호" : "세대"} (구간별)` : clip(first);
+      return clip(first, 64);
     }
     case "park.lh03": {
       if (/^(고령자형만|청년형·고령자형|고령자형은 입지)/.test(first)) return clip(first.replace(/\s*\(전용 29~30㎡ 미만·승강기 필수\)/, ""), 70) + " · 오피스텔 제외";
