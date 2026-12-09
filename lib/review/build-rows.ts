@@ -459,14 +459,18 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
 
   // ── 공공임대 용적률 완화 ──
   const relaxArticle = findArticle(review, "도시계획 조례", ["임대주택", "공공임대", "용적률의 완화", "용적률 완화"]);
+  const relaxSentence = relaxArticle ? (relaxArticle.fullText ?? relaxArticle.excerpt ?? "").replace(/\s+/g, " ").split(/(?<=다\.)\s/).find((x) => /임대/.test(x) && /(퍼센트|%|배)/.test(x)) : undefined;
   put({
     id: "plan.relax",
-    content: "공공임대 유형·사업방식별 완화율과 최종 상한 조건부 검토",
+    content: relaxArticle
+      ? `**조례 완화 조항 있음** — ${relaxSentence ? shortLine(relaxSentence, 110) : `${relaxArticle.sourceTitle} ${relaxArticle.article}`}\n매입약정(공공임대) 해당 여부 확인 전에는 계산에 넣지 않음`
+      : review && cityPlan ? `**완화 미적용 — 기본 용적률로 산정**\n${cityPlan.title}에서 공공임대(매입임대) 용적률 완화 조항을 찾지 못함${districtPlanOf(review) ? " · 지구단위계획 시행지침 완화는 지구단위계획 행" : ""}`
+      : "관할 도시계획 조례 미확보 → 완화 없이 기본 용적률로 산정",
     law: relaxArticle ? `${relaxArticle.sourceTitle} ${relaxArticle.article}` : "국토계획법 제78조 · 관할 도시계획 조례 · 공공주택 특별법",
     note: "완화 요건(매입임대 해당성·임대의무기간·공급비율) 확인 전 완화 용적률은 계산에 쓰지 않음",
-    status: relaxArticle ? "candidate" : "missing",
-    sources: relaxArticle ? [articleRef(relaxArticle, ["임대주택"])] : [ref(LAW.planningAct, "제78조")],
-    missing: "완화 상한 및 적용요건",
+    status: relaxArticle ? "candidate" : review && cityPlan ? "verified" : "missing",
+    sources: relaxArticle ? [articleRef(relaxArticle, ["임대주택"])] : [ref(LAW.planningAct, "제78조"), ...(cityPlan ? [cityPlan] : [])],
+    missing: relaxArticle || (review && cityPlan) ? undefined : "완화 상한 및 적용요건",
   });
 
   // ── 최고높이 ──
@@ -477,7 +481,9 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
     content: heightOverlay ? `${heightOverlay.name} 지정 · 최고높이 결정내용 확인`
       : streetHeight ? `가로구역별 최고높이 제한지역(${streetHeight.conflict ?? "포함"}): 관할 시·군 고시 가로구역 높이 적용 (건축법 제60조)`
       : districtPlanOf(review) ? "지구단위계획 결정 최고높이 적용 (획지별 결정조서 확인)"
-      : review ? "토지이용계획상 고도지구·가로구역 최고높이 지정 없음 → 높이는 정북일조·채광/인동거리·건폐율로 결정" : "대상지 조회 후 판단",
+      : review ? (zone && !zone.sunlight
+        ? `**높이 제한 없음** — 고도지구·가로구역 최고높이 지정 없음 · ${zone.zone}은 정북일조 사선도 없음 → 층수는 용적률·건폐율로 결정`
+        : "**높이 제한 없음** — 고도지구·가로구역 최고높이 지정 없음 → 층수는 정북일조 사선·인동거리·용적률로 결정") : "대상지 조회 후 판단",
     law: "건축법 제60조, 도시관리계획" + (districtPlanOf(review) ? "·지구단위계획" : ""),
     note: heightOverlay || streetHeight || districtPlanOf(review) ? "검토요망: 결정 높이(m/층) 확인 전까지 규모검토 층수는 용적률·건폐율 기준 참고값" : review ? "최고높이 제한 없음 (토지이용계획 기준)" : "",
     status: heightOverlay || streetHeight || districtPlanOf(review) ? "candidate" : review ? "verified" : "missing",
@@ -537,10 +543,18 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
     missing: "연면적 구간별 조경 비율",
   });
   const openZone = zoneName && OPEN_SPACE_ZONES.some((z) => zoneName.includes(z));
+  const siteAreaNow = rows.get("site.area")?.params?.siteArea;
+  const farNow = rows.get("plan.bcrfar")?.params?.far;
+  const maxFloor = typeof siteAreaNow === "number" && typeof farNow === "number" ? siteAreaNow * farNow / 100 : null;
   put({
     id: "bld.openspace",
     content: openZone
-      ? `업무시설(오피스텔) 등 해당 용도 바닥면적 합계 ${fmt(OPEN_SPACE_FLOOR_AREA)}㎡ 이상 시 대상 (대지면적의 10% 이하 범위에서 조례 비율)`
+      ? [maxFloor != null
+          ? (maxFloor >= OPEN_SPACE_FLOOR_AREA
+            ? `**오피스텔 안: 대상** — 용적률 ${farNow}% 다 쓰면 약 ${fmt(Math.round(maxFloor))}㎡ ≥ ${fmt(OPEN_SPACE_FLOOR_AREA)}㎡ (오피스텔 바닥면적 ${fmt(OPEN_SPACE_FLOOR_AREA)}㎡ 미만으로 계획하면 제외)`
+            : `**대상 아님** — 용적률 ${farNow}% 다 써도 약 ${fmt(Math.round(maxFloor))}㎡ < ${fmt(OPEN_SPACE_FLOOR_AREA)}㎡`)
+          : `업무시설(오피스텔) 바닥면적 합계 ${fmt(OPEN_SPACE_FLOOR_AREA)}㎡ 이상이면 대상`,
+        "공동주택·도생은 대상 용도 아님 · 대상이면 대지면적의 10% 이하 범위에서 조례 비율"].join("\n")
       : zone ? `${zone.zone}: 공개공지 대상 지역 아님` : "용도지역 확정 후 판단",
     law: "건축법 제43조, 시행령 제27조의2",
     note: "공동주택은 대상 용도 아님. 오피스텔 대안의 연면적으로 규모검토에서 자동 판정",
@@ -549,7 +563,10 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
   });
   put({
     id: "bld.amenity",
-    content: "관리사무소·주민공동시설·경로당·어린이놀이터 등 세대수 기준 설치 (도시형생활주택 일부 적용 제외)",
+    content: [site.business === "lh-purchase"
+        ? "**LH: 공동주택·도생 50세대 이상 / 오피스텔 150호 이상 → 관리사무소 + 휴게시설** · 커뮤니티는 지상 1층 원칙 (설계 가이드라인 ’26.9)"
+        : "**공동주택 50세대 이상 → 관리사무소** · 150세대 이상 → 주민공동시설 면적 기준",
+      "법정: 주택건설기준 제28조(관리사무소 50세대 이상)·제55조의2(주민공동시설 150세대 이상) — 사업계획승인 대상일 때 적용, 도시형생활주택은 일부 적용 제외"].join("\n"),
     law: "주택건설기준 등에 관한 규정 제28조, 제55조의2",
     note: "규모검토의 부대복리 면적은 계획 가정값 (세대당 ㎡)",
     status: "candidate",
@@ -557,7 +574,7 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
   });
   put({
     id: "bld.safety",
-    content: ["직통계단·피난계단, 방화구획, 소방시설, 승강기(6층 이상·연면적 2천㎡ 이상) 기준", ...sentencesOf("bld.safety", /승강기[^.]{0,80}(층|세대|대\s*이상)/, 2).map((x) => "· " + shortLine(x.line, 90))].join("\n"),
+    content: [`**승강기: 6층 이상·연면적 2천㎡ 이상이면 의무${site.business === "lh-purchase" ? " (LH는 4층 이상·고령자형이면 필수)" : ""}** · 5층 이상은 피난계단·특별피난계단 · 직통계단 2개소는 층 거실면적 기준`, ...sentencesOf("bld.safety", /승강기[^.]{0,80}(층|세대|대\s*이상)/, 2).map((x) => "· " + shortLine(x.line, 90))].join("\n"),
     law: "건축법 제49·64조, 피난·방화규칙, 소방시설법",
     note: "층수·연면적 확정 후 판정",
     status: "candidate",
@@ -594,6 +611,15 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
   lawRow("type.approval", approvalRe, "공동주택 30세대(도시형생활주택 등 일부 50세대) 이상: 주택법 사업계획승인 대상",
     "주택법 제15조, 시행령 제27조", "규모검토 세대수가 기준 이상이면 사업계획승인(주택건설기준 전면 적용), 미만이면 건축허가",
     Number.isFinite(approvalN) ? { params: { approvalThreshold: approvalN } } : {});
+  {
+    // 결론을 먼저: 상업·준주거 주상복합은 주택법 시행령 제27조제4항제1호로 건축허가
+    const r = rows.get("type.approval");
+    const mixedOk = /상업|준주거/.test(zoneName) && !/유통/.test(zoneName);
+    const head = !zoneName ? "**공동주택·도생 30세대 이상 → 사업계획승인**, 미만 → 건축허가 · 오피스텔은 건축허가"
+      : mixedOk ? `**${zoneName}: 주상복합(주택 연면적 90% 미만·300세대 미만) → 건축허가** (주택법 시행령 제27조제4항제1호) · 주택 90% 이상이면 30세대 이상 사업계획승인 · 오피스텔은 건축허가`
+      : `**${zoneName}: 공동주택·도생 30세대 이상 → 사업계획승인**, 미만 → 건축허가 · 오피스텔은 건축허가`;
+    if (r) rows.set("type.approval", { ...r, content: `${head}\n${r.content}`, law: mixedOk && !/제27조제4항/.test(r.law) ? `${r.law}, 주택법 시행령 제27조제4항` : r.law });
+  }
   lawRow("bld.noise", /(데시벨|dB|소음)/, "공동주택 소음: 실외소음도 65데시벨 미만 확보 (도로·철도변 방음시설·이격)",
     "주택건설기준 등에 관한 규정 제9조", "사업계획승인 대상(공동주택)일 때 적용 · 대로·철도 인접 시 소음 측정·저감계획", {},
     (l) => /65\s*데시벨/.test(l) ? "실외소음도 65dB 미만 (넘으면 방음벽 등 방음시설)" : /45\s*데시벨|다만[^.]*도시지역/.test(l) ? "도시지역 예외: 창호 닫고 실내소음도 45dB 이하 등 충족 시 실외 기준 미적용" : shortLine(l, 90));
@@ -741,7 +767,19 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
   const plannedSources: SourceRef[] = plannedNear ? plannedNear.timeline.filter((t) => t.official).map((t) => ({ title: t.source, url: t.url, page: t.page, excerpt: t.value, verbatim: false, kind: "plan" as const })) : [];
   put({
     id: "park.lh03",
-    content: "조건 충족 시 0.3대/호\n- 전용 30㎡ 미만\n- 청년형은 도시철도역 출구 또는 대학 교문 직선거리 500m 이내 (고령자형 입지 무관)\n- LH 선정심의 → 조건부 매입약정 → 매입약정증명서 발급 → 인허가 제출",
+    content: (() => {
+      const st = tr?.station?.distance, un = tr?.university?.distance;
+      const dist = [st != null ? `${tr!.station!.name} ${st}m` : "", un != null ? `${tr!.university!.name} ${un}m` : ""].filter(Boolean).join("·");
+      const youthOk = site.transitWithin500m || transitEff === "within";
+      const head = !tr && !site.transitWithin500m ? "**고령자형은 입지 무관 0.3대/세대 · 청년형은 역 출구·대학 교문 500m 이내만** (입지 미조회)"
+        : youthOk ? `**청년형·고령자형 모두 0.3대/세대 가능** (전용 30㎡ 미만${dist ? ` · ${dist}` : ""})`
+        : `**고령자형만 0.3대/세대** (전용 29~30㎡ 미만·승강기 필수) · **청년형 불가** — ${dist || "역·대학"} (500m 밖)`;
+      const share = st != null && st <= 1000 ? ` → ${tr!.station!.name} ${st}m${st > 950 ? "(1km 경계: 실측 확인)" : ""}로 거리 요건 해당` : st != null ? ` → ${tr!.station!.name} ${st}m로 거리 요건 미충족` : "";
+      return [head,
+        "도생·공동주택만 해당 — 오피스텔(준주택)은 시행령 제37조제4항의 '주택'이 아니어서 적용 어려움 (조례 호실당 기준)",
+        `도생 + 주차장 승용차공동이용(카셰어링) + 역 등 반경 1km 이내면 주차구획 1대 = 3.5대 인정 (같은 항 후단)${share}`,
+        "절차: LH 선정심의(완화 도면) → 조건부 약정 → 매입약정증명서 → 인허가 · 미매도 시 원상복구·위약금"].join("\n");
+    })(),
     law: "공공주택 특별법 시행령 제37조제4항" + (notice ? ` · ${notice.title}${pageLabel((notice.extractedCriteria ?? []).filter((c) => /0[.]3\s*대/.test(c.quote)).map((c) => c.page))}` : " · LH 지역본부 공고"),
     note: !lh ? "LH 매입약정 사업 아님"
       : site.transitWithin500m && !usePlanned ? (transitNow === "within" ? `입지 자동 확인: ${transitBasis}` : "검토자: 역세권 500m 입지 확인")
@@ -1367,6 +1405,19 @@ function applySetbackAnnex(rows: Map<string, ReviewRow>, review: SiteReviewResul
   const annex = (review?.collected ?? []).find((c) => c.rowId === "bld.setback" && c.article.startsWith("별표") && /대지\s*안?의\s*공지/.test(c.article));
   const row = rows.get("bld.setback");
   if (!annex || !row || row.status === "user") return;
+  // 표 형식 별표(대상 건축물 / 지역구분 / 띄어야 하는 거리 칸이 줄 단위로 풀린 원문) → 용도지역에 맞는 칸을 골라 결론만
+  const tabled = tableSetback(annex.text, zoneName);
+  if (tabled) {
+    rows.set("bld.setback", {
+      ...row,
+      content: tabled.lines.join("\n"),
+      law: row.law.includes(annex.article.split(" · ")[0]) ? row.law : `${row.law}, ${annex.title} ${annex.article.split(" · ")[0]}`,
+      note: [row.note, "용도지역·용도에 해당하는 칸만 표시 (전체 표는 근거 보기)"].filter(Boolean).join(" · "),
+      status: "verified",
+      sources: row.sources.map((s) => s.title === annex.title && s.article === annex.article ? { ...s, highlights: tabled.picks } : s),
+    });
+    return;
+  }
   const text = annex.text.replace(/\s+/g, " ");
   const sections = text.split(/(?=\b\d\.\s*(?:건축선|인접\s*대지))/).filter((x) => /^\d\.\s*(건축선|인접)/.test(x));
   // 항목 기호는 가·나·다… 한 글자(점 생략 표기 '라 공동주택'도 있음). [가-하] 범위는 대부분의 한글을 포함하므로 쓰지 않는다.
@@ -1421,6 +1472,37 @@ function applySetbackAnnex(rows: Map<string, ReviewRow>, review: SiteReviewResul
     status: "verified",
     sources: row.sources.map((s) => s.title === annex.title && s.article === annex.article ? { ...s, highlights: picks } : s),
   });
+}
+
+/**
+ * 표 형식 '대지의 공지 기준' 별표(안양시 등): 1. 건축선 / 2. 인접대지경계선 칸에서
+ * 공동주택(아파트·상업지역 주상복합)과 그 밖의 건축물(오피스텔 = 업무시설) 거리를 뽑는다. 표 형식이 아니면 null.
+ */
+export function tableSetback(raw: string, zoneName = ""): { lines: string[]; picks: string[] } | null {
+  if (!/지역\s*구분/.test(raw) || !/모든\s*지역/.test(raw)) return null;
+  const parts = raw.split(/\n\s*2\.\s*인접\s*대지/);
+  if (parts.length < 2) return null;
+  const commercial = /상업/.test(zoneName);
+  const n = (v: string) => `${Number(v)}m`;
+  const lines: string[] = [];
+  const picks: string[] = [];
+  parts.slice(0, 2).forEach((sec, i) => {
+    const label = i === 0 ? "건축선에서" : "인접대지경계선에서";
+    let apt: string | null = null;
+    const mixedApt = sec.match(/주상복합[^\n]*\n\s*상업\s*지역\s*\n\s*(\d+(?:\.\d+)?)\s*미터/);
+    const sprinkler = sec.match(/상업지역에서\s*건축하는\s*공동주택으로서\s*스프링클러[^)]*제외/);
+    const aptM = sec.match(/공동주택[\s\S]*?아파트[\s\S]*?지역\s*\n\s*(\d+(?:\.\d+)?)\s*미터\s*이상\s*(?:\(\s*(?:다만,?\s*(15층\s*이하)는\s*)?(\d+(?:\.\d+)?)\s*미터\s*이상\s*\))?/);
+    if (commercial && sprinkler) { apt = "상업지역·스프링클러 설치 시 **적용 제외**"; picks.push(sprinkler[0]); }
+    else if (commercial && mixedApt) { apt = `${n(mixedApt[1])} (상업지역 주상복합)`; picks.push(mixedApt[0]); }
+    else if (aptM) { apt = `${n(aptM[1])}${aptM[3] ? ` (${aptM[2] ? "15층 이하" : "조건부"} ${n(aptM[3])})` : ""}`; picks.push(aptM[0].slice(0, 80)); }
+    const big = sec.match(/2,?000\s*제곱미터\s*이상인\s*건축물\s*\n\s*모든\s*지역\s*\n\s*(\d+(?:\.\d+)?)\s*미터/);
+    const small = sec.match(/(?:2,?000\s*제곱미터\s*미만인\s*건축물|그\s*밖의\s*모든\s*건축물)\s*\n\s*모든\s*지역\s*\n\s*(\d+(?:\.\d+)?)\s*미터/);
+    if (big) picks.push(big[0]);
+    const off = big ? `${n(big[1])} (바닥면적 2,000㎡ 이상${small ? `, 미만 ${n(small[1])}` : ""})` : small ? n(small[1]) : null;
+    if (!apt && !off) return;
+    lines.push(`${label}: **공동주택** ${apt ?? "기준 없음"} / **오피스텔(업무시설)** ${off ?? "기준 없음"}`);
+  });
+  return lines.length ? { lines, picks } : null;
 }
 
 /** 공고문 쪽번호 표기: " p.11, 12" */
