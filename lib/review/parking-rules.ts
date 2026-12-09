@@ -136,10 +136,21 @@ export function tierRatio(tiers: ParkingTier[], area: number) {
 }
 
 export function describeTiers(tiers: ParkingTier[], word: string) {
-  return tiers.map((t) => {
-    const cond = t.maxArea !== undefined ? `전용 ${t.maxArea}㎡ ${t.strict ? "미만" : "이하"}` : tiers.length > 1 ? "그 외" : "전체";
-    const rule = [t.sqmPerStall ? `전용 ${t.sqmPerStall}㎡당 1대` : "", t.ratio ? `${word}당 ${t.ratio}대 이상` : ""].filter(Boolean).join(", ");
-    return `${cond} ${rule}`;
+  // 구간 이름: "전용 85㎡ 이하", 마지막 구간은 "전용 85㎡ 초과"
+  const cond = (t: ParkingTier, i: number) => t.maxArea !== undefined ? `전용 ${t.maxArea}㎡ ${t.strict ? "미만" : "이하"}`
+    : i > 0 && tiers[i - 1].maxArea !== undefined ? `전용 ${tiers[i - 1].maxArea}㎡ ${tiers[i - 1].strict ? "이상" : "초과"}` : "";
+  // ㎡당 기준이 세대당 기준을 넘을 수 있는 구간만 의미 있음 (예: 85㎡ 이하에서 85㎡당 1대는 세대당 1대를 넘지 못함)
+  const sqmMatters = (t: ParkingTier) => !!t.sqmPerStall && !(t.maxArea !== undefined && t.ratio && t.maxArea <= t.sqmPerStall * t.ratio);
+  const ratios = [...new Set(tiers.map((t) => t.ratio ?? 0))];
+  if (ratios.length === 1 && ratios[0] > 0) {
+    const extra = tiers.map((t, i) => sqmMatters(t) ? `${cond(t, i) || "전체"} ${word}는 전용 ${t.sqmPerStall}㎡당 1대` : "").filter(Boolean);
+    return `${word}당 ${ratios[0]}대${extra.length ? ` (${extra.join(", ")})` : ""}`;
+  }
+  if (tiers.every((t) => !t.sqmPerStall)) return `${word}당 ` + tiers.map((t, i) => `${t.ratio}대(${cond(t, i) || "전체"})`).join(" · ");
+  return tiers.map((t, i) => {
+    const r = t.ratio ? `${word}당 ${t.ratio}대` : "";
+    const q = sqmMatters(t) ? `전용 ${t.sqmPerStall}㎡당 1대` : "";
+    return `${cond(t, i) || "전체"}: ${r && q ? `${r}와 ${q} 중 큰 값` : r || q}`;
   }).join(" · ");
 }
 

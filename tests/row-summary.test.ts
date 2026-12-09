@@ -48,3 +48,14 @@ describe("행별 결론 한 줄 (요약본)", () => {
     expect(rowSummary(r("site.location", long)).length).toBeLessThanOrEqual(64);
   });
 });
+
+describe("부설주차 기준 문구: 결정 기준을 먼저", async () => {
+  const { describeTiers } = await import("../lib/review/parking-rules");
+  it("안양: 85㎡ 이하는 세대당 1대가 결정, 85㎡ 초과만 70㎡당", () => {
+    expect(describeTiers([{ maxArea: 85, sqmPerStall: 85, ratio: 1 }, { sqmPerStall: 70, ratio: 1 }], "세대")).toBe("세대당 1대 (전용 85㎡ 초과 세대는 전용 70㎡당 1대)");
+    expect(describeTiers([{ maxArea: 85, sqmPerStall: 85, ratio: 1 }, { sqmPerStall: 70, ratio: 1 }], "호")).toBe("호당 1대 (전용 85㎡ 초과 호는 전용 70㎡당 1대)");
+  });
+  it("도생 구간별 대수", () => {
+    expect(describeTiers([{ maxArea: 30, strict: true, ratio: 0.7 }, { maxArea: 60, ratio: 0.9 }, { ratio: 1 }], "세대")).toBe("세대당 0.7대(전용 30㎡ 미만) · 0.9대(전용 60㎡ 이하) · 1대(전용 60㎡ 초과)");
+  });
+});
