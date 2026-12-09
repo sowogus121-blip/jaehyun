@@ -8,6 +8,8 @@ import type { Project, ReviewRow, RuleParams, Scenario, SiteInput, UseKind, LhSu
 import { DEFAULT_ASSUMPTIONS, defaultScenario } from "../massing/engine";
 
 export const STORE_KEY = "lh-plan-lab:v2:projects";
+/** 법규검토표 자동 행 규칙 버전 — 행 내용 규칙을 바꿔 배포할 때 올린다 */
+export const ROWS_VERSION = 2;
 export const MIGRATED_KEY = "lh-plan-lab:v2:migrated";
 export const LEGACY_PROJECT_KEY = "lh-plan-lab-project";
 export const LEGACY_VERSIONS_KEY = "lh-plan-lab-versions";
@@ -36,7 +38,7 @@ export function newProject(site: Partial<SiteInput> & { address: string }, name?
   return {
     schema: 2, id: uid("p"), name: name?.trim() || fullSite.address || "새 프로젝트", createdAt: now(), updatedAt: now(),
     site: fullSite, review: null, rows: buildRows(fullSite, null), scenarios, selectedScenarioId: scenarios[0].id,
-    assumptions: { ...DEFAULT_ASSUMPTIONS }, documents: [], legalDone: false, massingDone: false,
+    assumptions: { ...DEFAULT_ASSUMPTIONS }, documents: [], legalDone: false, massingDone: false, rowsVersion: ROWS_VERSION,
   };
 }
 
@@ -67,7 +69,7 @@ export function applyReview(project: Project, incoming: SiteReviewResult | null)
   const site = project.site.transitWithin500m === undefined && review?.transit?.verdict === "within"
     ? { ...project.site, transitWithin500m: true } : project.site;
   const rows = mergeRows(project.rows, buildRows(site, review));
-  return { ...project, site, review: slimReview(review, rows), reviewedAt: now(), rows, updatedAt: now() };
+  return { ...project, site, review: slimReview(review, rows), reviewedAt: now(), rows, updatedAt: now(), rowsVersion: ROWS_VERSION };
 }
 
 /**
@@ -131,7 +133,7 @@ export function slimReview(review: SiteReviewResult | null, rows: ReviewRow[]): 
 
 /** 대상지 조건 변경(획지번호 등) 시 자동 행 재생성 */
 export function rebuildRows(project: Project): Project {
-  return { ...project, rows: mergeRows(project.rows, buildRows(project.site, project.review)), updatedAt: now() };
+  return { ...project, rows: mergeRows(project.rows, buildRows(project.site, project.review)), updatedAt: now(), rowsVersion: ROWS_VERSION };
 }
 
 export function duplicateProject(p: Project): Project {
@@ -205,13 +207,20 @@ export function importProjectJson(text: string): Project {
   return legacy;
 }
 
+/** 규칙이 바뀐 뒤 처음 불러올 때 자동 행만 새 규칙으로 다시 만든다 (검토자가 수정·추가한 행과 수정일은 그대로) */
+export function refreshAutoRows(p: Project): Project {
+  if (!p.review || p.rowsVersion === ROWS_VERSION) return p;
+  try { return { ...p, rows: mergeRows(p.rows, buildRows(p.site, p.review)), rowsVersion: ROWS_VERSION }; }
+  catch { return p; }
+}
+
 interface StorageLike { getItem(k: string): string | null; setItem(k: string, v: string): void }
 
 export function loadProjects(storage: StorageLike): Project[] {
   let projects: Project[] = [];
   try {
     const parsed = JSON.parse(storage.getItem(STORE_KEY) ?? "[]");
-    if (Array.isArray(parsed)) projects = parsed.filter((p) => p && p.schema === 2);
+    if (Array.isArray(parsed)) projects = parsed.filter((p) => p && p.schema === 2).map(refreshAutoRows);
   } catch { projects = []; }
   if (!storage.getItem(MIGRATED_KEY)) {
     const migrated: Project[] = [];

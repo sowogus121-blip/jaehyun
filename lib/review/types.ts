@@ -211,4 +211,6 @@ export interface Project {
   documents: UploadedDocument[];
   legalDone: boolean;
   massingDone: boolean;
+  /** 자동 행을 만든 규칙 버전: 배포로 규칙이 바뀌면 불러올 때 자동 행만 다시 만든다 (검토자 수정 행 유지) */
+  rowsVersion?: number;
 }

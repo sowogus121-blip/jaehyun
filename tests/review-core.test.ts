@@ -503,3 +503,20 @@ describe("서울 지구단위 + 조례 용도제한 병합", () => {
   });
 });
 
+
+describe("배포 후 저장 프로젝트 자동 행 갱신", () => {
+  it("규칙 버전이 다르면 자동 행만 새로 만들고 수정 행은 유지", async () => {
+    const { refreshAutoRows, ROWS_VERSION } = await import("../lib/project/store");
+    const addr = "서울특별시 금천구 독산동 151-10";
+    const rv = review({ address: addr, zone: "준공업지역", area: 1093.6 });
+    const fresh = buildRows(site(addr), rv);
+    const stale = fresh.map((r) => r.id === "plan.height" ? { ...r, content: "옛 문구" } : r.id === "plan.bcrfar" ? { ...r, content: "검토자 수정", edited: true } : r);
+    const p = { schema: 2, id: "p", name: "x", createdAt: "", updatedAt: "u0", site: site(addr), review: rv, rows: stale, scenarios: [], selectedScenarioId: "", assumptions: {} as never, documents: [], legalDone: false, massingDone: false } as unknown as Parameters<typeof refreshAutoRows>[0];
+    const out = refreshAutoRows(p);
+    expect(out.rowsVersion).toBe(ROWS_VERSION);
+    expect(row(out.rows, "plan.height").content).not.toBe("옛 문구");
+    expect(row(out.rows, "plan.bcrfar").content).toBe("검토자 수정");
+    expect(out.updatedAt).toBe("u0");
+    expect(refreshAutoRows(out)).toBe(out);
+  });
+});

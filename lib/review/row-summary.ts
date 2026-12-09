@@ -83,7 +83,7 @@ export function rowSummary(row: ReviewRow): string {
       return p ? `대지면적의 ${p}% 이상 (연면적 2천㎡ 이상)` : clip(first);
     }
     case "bld.openspace": return /^(오피스텔 안: 대상|대상 아님)/.test(first) ? clip(first.replace(/ \(오피스텔 바닥면적.*$/, ""), 70) : /5,000㎡|5천/.test(c) ? "업무시설(오피스텔) 5,000㎡ 이상이면 대상" : clip(first);
-    case "bld.amenity": return /^LH:/.test(first) ? "LH: 50세대↑(오피스텔 150호↑) 관리사무소·휴게시설 · 커뮤니티 지상1층" : clip(first, 70);
+    case "bld.amenity": return /^LH 공고/.test(first) ? "경비실 50세대↑ · 관리사무소 150세대↑ · 커뮤니티 세대당 1.0㎡ (청년·신혼 100세대↑)" : clip(first, 70);
     case "bld.safety": return /^승강기/.test(first) ? clip(first.replace(/ · 직통계단.*$/, ""), 70) : "직통·피난계단, 6층 이상 승강기";
     case "bld.access": return "장애인 편의시설·전용주차 설치";
     case "bld.noise": return /65/.test(c) ? "실외 65dB 미만 (도시지역 실내 45dB 예외)" : clip(first);
@@ -120,4 +120,12 @@ export function rowSummary(row: ReviewRow): string {
     }
   }
   return clip(first);
+}
+
+/** 비고 칸: 판정·거리 등 결론에 필요한 부분만 (자동 수집 안내 등 상투 문구 제외) */
+export function noteLine(note: string, max = 90): string {
+  const parts = note.replace(/^검토요망:\s*/, "").split(/\s+·\s+/).map((x) => x.trim())
+    .filter((x) => x && !/자동 수집|내용 확인 후|근거 보기|가정값|자동 판독|원문에서|용도지역·용도에 해당하는 칸만/.test(x));
+  const out = [...new Set(parts)].join(" · ");
+  return out.length > max ? out.slice(0, max - 1) + "…" : out;
 }
