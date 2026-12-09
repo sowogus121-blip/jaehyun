@@ -777,7 +777,7 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
       const share = st != null && st <= 1000 ? ` → ${tr!.station!.name} ${st}m${st > 950 ? "(1km 경계: 실측 확인)" : ""}로 거리 요건 해당` : st != null ? ` → ${tr!.station!.name} ${st}m로 거리 요건 미충족` : "";
       return [head,
         "도생·공동주택만 해당 — 오피스텔(준주택)은 시행령 제37조제4항의 '주택'이 아니어서 적용 어려움 (조례 호실당 기준)",
-        `도생 + 주차장 승용차공동이용(카셰어링) + 역 등 반경 1km 이내면 주차구획 1대 = 3.5대 인정 (같은 항 후단)${share}`,
+        `카셰어링 특례: 도생 + 역 등 반경 1km 이내면 승용차공동이용 전용 구획 **매도신청 건당 1대만** 3.5대로 인정 (실제 절감 2~3대 · 같은 항 후단, 공고 p.24)${share}`,
         "절차: LH 선정심의(완화 도면) → 조건부 약정 → 매입약정증명서 → 인허가 · 미매도 시 원상복구·위약금"].join("\n");
     })(),
     law: "공공주택 특별법 시행령 제37조제4항" + (notice ? ` · ${notice.title}${pageLabel((notice.extractedCriteria ?? []).filter((c) => /0[.]3\s*대/.test(c.quote)).map((c) => c.page))}` : " · LH 지역본부 공고"),
