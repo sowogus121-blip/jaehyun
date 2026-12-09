@@ -1096,7 +1096,14 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
           ? `근린생활시설(주거복합 비주거 부분): 시설면적 ${hit.sqm}㎡당 1대 → 규모검토 주차·지하층에 합산`
           : "근린생활시설(주거복합 비주거 부분): 시설면적 200㎡당 1대 (주차장법 시행령 별표 1) → 규모검토 주차·지하층에 합산",
         law: hit ? `${hit.src.title} ${hit.src.article ?? ""}`.trim() : "주차장법 시행령 별표 1",
-        note: "비주거 용도를 업무시설로 바꾸면 기준이 달라짐(서울 일반업무 100㎡당 1대 등) · 상업지역 부설주차장 설치제한지역은 조례 별표 3 적용",
+        note: (() => {
+          // 같은 관할 조례에서 업무시설 기준을 읽어 비교 (다른 시 기준을 예로 들지 않음)
+          const off = ord.map((c) => c.text.replace(/\s+/g, " ").match(/업무시설[^㎡]{0,80}?시설면적\s*(\d{2,3})\s*㎡당\s*1대/)).find(Boolean);
+          const limit = ord.some((c) => /설치제한/.test(c.text));
+          return [off ? `비주거를 업무시설로 바꾸면 시설면적 ${off[1]}㎡당 1대 (같은 별표)` : "",
+            site.business === "lh-purchase" ? "LH: 근생 주차는 자주식" : "",
+            limit ? "부설주차장 설치제한지역이면 조례 기준 따로 적용" : ""].filter(Boolean).join(" · ");
+        })(),
         status: "verified",
         params: { parkingNonResSqm: hit?.sqm ?? 200 },
         sources: hit ? [{ title: hit.src.title, article: hit.src.article, url: hit.src.url, excerpt: hit.quote, highlights: [`${hit.sqm}㎡당 1대`], kind: "ordinance" as const }]
