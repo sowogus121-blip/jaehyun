@@ -744,7 +744,8 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
     });
   };
   if (uses.includes("apartment") || !site.uses.length) parkRow("park.apartment", "apartment", "조례상 전용면적 기준 및 세대당 최소대수 적용");
-  if (uses.includes("urban")) parkRow("park.urban", "urban", "도시형생활주택 전용면적별 기준 (조례 별표)");
+  // 도생은 공동주택의 한 형태라 공동주택을 검토하면 함께 표시 (LH 소형 매입은 대부분 도생)
+  if (uses.includes("urban") || uses.includes("apartment") || !site.uses.length) parkRow("park.urban", "urban", "도시형생활주택 전용면적별 기준 (조례 별표)");
   if (uses.includes("officetel") || !site.uses.length) parkRow("park.officetel", "officetel", "오피스텔 호실 전용면적 기준 (조례 별표)");
 
   // ── LH ──
@@ -778,7 +779,7 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
         : `**고령자형만 0.3대/세대** (전용 29~30㎡ 미만·승강기 필수) · **청년형 불가** — ${dist || "역·대학"} (500m 밖)`;
       const share = st != null && st <= 1000 ? ` → ${tr!.station!.name} ${st}m${st > 950 ? "(1km 경계: 실측 확인)" : ""}로 거리 요건 해당` : st != null ? ` → ${tr!.station!.name} ${st}m로 거리 요건 미충족` : "";
       return [head,
-        "도생·공동주택만 해당 — 오피스텔(준주택)은 시행령 제37조제4항의 '주택'이 아니어서 적용 어려움 (조례 호실당 기준)",
+        "도생·공동주택·주거용 오피스텔 모두 LH 심의 대상 — 단 시행령 제37조제4항 문구가 '주택'이라 오피스텔은 허가권자(시·군·구) 적용 여부 사전 확인 (LH 공고: 지자체별로 적용 안 될 수 있음)",
         `카셰어링 특례: 도생 + 역 등 반경 1km 이내면 승용차공동이용 전용 구획 **매도신청 건당 1대만** 3.5대로 인정 (실제 절감 2~3대 · 같은 항 후단, 공고 p.24)${share}`,
         "절차: LH 선정심의(완화 도면) → 조건부 약정 → 매입약정증명서 → 인허가 · 미매도 시 원상복구·위약금"].join("\n");
     })(),

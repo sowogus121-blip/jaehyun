@@ -9,7 +9,7 @@ import { DEFAULT_ASSUMPTIONS, defaultScenario } from "../massing/engine";
 
 export const STORE_KEY = "lh-plan-lab:v2:projects";
 /** 법규검토표 자동 행 규칙 버전 — 행 내용 규칙을 바꿔 배포할 때 올린다 */
-export const ROWS_VERSION = 5;
+export const ROWS_VERSION = 6;
 export const MIGRATED_KEY = "lh-plan-lab:v2:migrated";
 export const LEGACY_PROJECT_KEY = "lh-plan-lab-project";
 export const LEGACY_VERSIONS_KEY = "lh-plan-lab-versions";
