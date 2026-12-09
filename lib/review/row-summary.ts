@@ -100,7 +100,7 @@ export function rowSummary(row: ReviewRow): string {
       return clip(first, 64);
     }
     case "park.lh03": {
-      if (/^(고령자형만|청년형·고령자형|고령자형은 입지)/.test(first)) return clip(first.replace(/\s*\(전용 29~30㎡ 미만·승강기 필수\)/, ""), 70) + " · 오피스텔 제외";
+      if (/^(고령자형만|청년형·고령자형|고령자형은 입지)/.test(first)) return clip(first.replace(/\s*\(전용 29~30㎡ 미만·승강기 필수\)/, ""), 70) + " · 오피스텔은 시 확인";
       const note = row.note ?? "";
       return /청년형 미적용|미충족/.test(note) ? "0.3대/호 — 고령자형만 (청년형은 역 500m 밖)" : /충족|within/.test(note) ? "0.3대/호 — 청년·고령자형 (전용 30㎡ 미만)" : "조건 충족 시 0.3대/호 (전용 30㎡ 미만)";
     }
