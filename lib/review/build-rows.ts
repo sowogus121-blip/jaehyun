@@ -1406,7 +1406,15 @@ const VERDICT_NAME: Partial<Record<string, string>> = {
 function applySetbackAnnex(rows: Map<string, ReviewRow>, review: SiteReviewResult | null, uses: UseKind[], zoneName = "") {
   const annex = (review?.collected ?? []).find((c) => c.rowId === "bld.setback" && c.article.startsWith("별표") && /대지\s*안?의\s*공지/.test(c.article));
   const row = rows.get("bld.setback");
-  if (!annex || !row || row.status === "user") return;
+  if (!row || row.status === "user") return;
+  if (!annex) {
+    // 조례 본문이 '별표 N'으로 넘기는데 별표를 못 받은 경우: 막연한 문구 대신 무엇을 하면 수치가 나오는지
+    const refersAnnex = (review?.collected ?? []).some((c) => c.rowId === "bld.setback" && /별표\s*\d/.test(c.text ?? ""));
+    if (refersAnnex && /용도별\)?$/.test(row.content.trim())) {
+      rows.set("bld.setback", { ...row, content: "**조례 별표(거리표) 미수집** — 상단 '자료 다시 수집'을 누르면 건축선·인접대지경계선 거리(m)가 용도지역·용도별로 표시됨" });
+    }
+    return;
+  }
   // 표 형식 별표(대상 건축물 / 지역구분 / 띄어야 하는 거리 칸이 줄 단위로 풀린 원문) → 용도지역에 맞는 칸을 골라 결론만
   const tabled = tableSetback(annex.text, zoneName);
   if (tabled) {
