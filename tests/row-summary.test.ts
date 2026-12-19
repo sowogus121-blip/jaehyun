@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { noteLine, rowSummary } from "../lib/review/row-summary";
-import { tableSetback } from "../lib/review/build-rows";
+import { tableSetback, bulletSetback } from "../lib/review/build-rows";
 import type { ReviewRow } from "../lib/review/types";
 
 const r = (id: string, content: string, note = ""): ReviewRow => ({ id, group: id, section: "site", content, law: "", note, status: "verified", sources: [], origin: "auto" });
@@ -57,5 +57,17 @@ describe("부설주차 기준 문구: 결정 기준을 먼저", async () => {
   });
   it("도생 구간별 대수", () => {
     expect(describeTiers([{ maxArea: 30, strict: true, ratio: 0.7 }, { maxArea: 60, ratio: 0.9 }, { ratio: 1 }], "세대")).toBe("세대당 0.7대(전용 30㎡ 미만) · 0.9대(전용 60㎡ 이하) · 1대(전용 60㎡ 초과)");
+  });
+});
+
+describe("의정부형 항목식 대지안의공지 별표", () => {
+  const SB = "1. 건축선으로 부터 건축물까지 띄어야 하는 거리\n다. 공동주택\nㆍ아파트 : 3미터이상\nㆍ연립주택 : 2미터 이상\n마. 가~라에서 정하지 않은 건축물. 다만, 신축 및 수평 증축에 한 함\nㆍ폭 12미터 이상 도로 : 1미터 이상\n2. 인접대지경계선으로 부터 건축물까지 띄어야 하는 거리\n라. 공동주택\n(상업지역에서 건축하는 공동주택 제외)\nㆍ아파트 : 6미터 이상\n마. 가～라에서 정하지 않는 건축물\nㆍ0.5미터 이상";
+  it("상업지역: 인접대지 공동주택 적용 제외, 오피스텔은 기타 건축물 값", () => {
+    expect(bulletSetback(SB, "일반상업지역")?.lines).toEqual([
+      "건축선에서: **공동주택** 3m (아파트) / **오피스텔(업무시설)** 1m (폭 12m 이상 도로만 — 그보다 좁은 도로는 0m)",
+      "인접대지경계선에서: **공동주택** 상업지역 **적용 제외** / **오피스텔(업무시설)** 0.5m",
+    ]);
+    expect(bulletSetback(SB, "제3종일반주거지역")?.lines[1]).toContain("6m (아파트)");
+    expect(rowSummary(r("bld.landscape", "**연면적 2,000㎡ 이상 → 대지면적의 15% · 1,000~2,000㎡ → 대지면적의 10%**"))).toBe("조경 15% (연면적 2,000㎡ 이상) · 그 아래 구간은 낮아짐");
   });
 });
