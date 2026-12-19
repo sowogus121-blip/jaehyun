@@ -79,6 +79,8 @@ export function rowSummary(row: ReviewRow): string {
       return out.length ? out.join(" / ") : clip(first);
     }
     case "bld.landscape": {
+      const tier = first.match(/^연면적\s*([\d,]+㎡\s*이상)\s*→\s*대지면적의\s*(\d+(?:\.\d+)?)%/);
+      if (tier) return `조경 ${tier[2]}% (연면적 ${tier[1]}) · 그 아래 구간은 낮아짐`;
       const p = num(c, /2천\s*㎡\s*이상[^%]*?(\d+)%/) ?? num(c, /(\d+)%\s*이상/);
       return p ? `대지면적의 ${p}% 이상 (연면적 2천㎡ 이상)` : clip(first);
     }

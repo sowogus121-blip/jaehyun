@@ -405,7 +405,7 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
       // '건축할 수 없는 건축물'에 "공동주택(…복합된 것은 제외)"이 있으면: 공동주택만 짓는 건물은 불가, 주거복합은 가능
       annexBan && aptHit[0] && /복합된\s*것은\s*제외/.test(aptHit[0])
         ? `· 공동주택·도시형생활주택만으로 짓는 건물: 불가\n· 주거복합(공동주택 + 주거 외 용도)으로 지으면 가능 — ${useAnnex!.article.split(" · ")[0]}: ${aptHit[0].slice(0, 140)}`
-        : `· 공동주택·도시형생활주택: ${annexVerdict.useApartment === "allowed" ? "허용" : annexVerdict.useApartment === "conditional" ? "조건부" : annexVerdict.useApartment === "prohibited" ? "불가" : "확인 필요"}${aptHit[0] ? ` — ${aptHit[0].slice(0, 160)}` : ""}`,
+        : `· 공동주택·도시형생활주택: ${annexVerdict.useApartment === "allowed" ? "허용" : annexVerdict.useApartment === "conditional" ? "조건부" : annexVerdict.useApartment === "prohibited" ? "불가" : "확인 필요"}${aptHit[0] ? ` — ${(() => { const m = aptHit[0].match(/공동주택\s*부분의\s*면적이\s*연면적의?\s*합계의\s*(\d+)\s*퍼센트\s*미만/); return m ? `주거 외 용도와 복합하고 공동주택 부분이 연면적의 ${m[1]}% 미만인 주상복합만 (비주거 ${100 - Number(m[1])}% 이상)` : shortLine(aptHit[0], 90); })()}` : ""}`,
       offCondLine || `· 오피스텔(업무시설): ${annexVerdict.useOfficetel === "allowed" ? "허용" : annexVerdict.useOfficetel === "conditional" ? "조건부(바닥면적·층수 제한 확인)" : annexVerdict.useOfficetel === "prohibited" ? "불가" : "확인 필요"}${offHitStrict[0] ? ` — ${offHitStrict[0].slice(0, 120)}` : ""}`,
     ].join("\n") : zone
       ? uses.map((u) => `· ${USE_SHORT[u]}: ${zone.zone} 건축제한 별표에서 허용 여부 확인`).join("\n")
@@ -458,13 +458,20 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
   });
 
   // ── 공공임대 용적률 완화 ──
-  const relaxArticle = findArticle(review, "도시계획 조례", ["임대주택", "공공임대", "용적률의 완화", "용적률 완화"]);
+  const relaxFound = findArticle(review, "도시계획 조례", ["임대주택", "공공임대"]);
+  // 조례 임대주택 완화가 주거·준주거지역(제1항 제1~6호 등)에만 적용되면 상업·공업지역 대상지는 미적용
+  const relaxZoneOnly = (() => {
+    const t = (relaxFound?.fullText ?? relaxFound?.excerpt ?? "").replace(/\s+/g, " ");
+    const sent = t.split(/(?<=다\.)\s/).find((x) => /임대주택/.test(x)) ?? "";
+    return /제1항제1호부터\s*제[1-6]호|주거지역에서/.test(sent) && /상업|공업|녹지/.test(zoneName);
+  })();
+  const relaxArticle = relaxZoneOnly ? undefined : relaxFound;
   const relaxSentence = relaxArticle ? (relaxArticle.fullText ?? relaxArticle.excerpt ?? "").replace(/\s+/g, " ").split(/(?<=다\.)\s/).find((x) => /임대/.test(x) && /(퍼센트|%|배)/.test(x)) : undefined;
   put({
     id: "plan.relax",
     content: relaxArticle
       ? `**조례 완화 조항 있음** — ${relaxSentence ? shortLine(relaxSentence, 110) : `${relaxArticle.sourceTitle} ${relaxArticle.article}`}\n매입약정(공공임대) 해당 여부 확인 전에는 계산에 넣지 않음`
-      : review && cityPlan ? `**완화 미적용 — 기본 용적률로 산정**\n${cityPlan.title}에서 공공임대(매입임대) 용적률 완화 조항을 찾지 못함${districtPlanOf(review) ? " · 지구단위계획 시행지침 완화는 지구단위계획 행" : ""}`
+      : review && cityPlan ? `**완화 미적용 — 기본 용적률로 산정**\n${relaxZoneOnly ? `${cityPlan.title}의 임대주택 용적률 완화(${relaxFound!.article.split(" · ")[0]})는 주거·준주거지역만 대상 — ${zoneName} 미적용` : `${cityPlan.title}에서 공공임대(매입임대) 용적률 완화 조항을 찾지 못함`}${districtPlanOf(review) ? " · 지구단위계획 시행지침 완화는 지구단위계획 행" : ""}`
       : "관할 도시계획 조례 미확보 → 완화 없이 기본 용적률로 산정",
     law: relaxArticle ? `${relaxArticle.sourceTitle} ${relaxArticle.article}` : "국토계획법 제78조 · 관할 도시계획 조례 · 공공주택 특별법",
     note: "완화 요건(매입임대 해당성·임대의무기간·공급비율) 확인 전 완화 용적률은 계산에 쓰지 않음",
@@ -530,11 +537,22 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
   const landTiers = sentencesOf("bld.landscape", /(연면적|대지면적)[^.]{0,60}\d[\d,천백]*\s*(제곱미터|㎡)[^.]{0,80}\d+(?:\.\d+)?\s*(퍼센트|%)\s*이상/, 8)
     .filter((x) => !/산입|온실|옥상/.test(x.line))
     .sort((a, b) => Number(b.src.kind === "ordinance") - Number(a.src.kind === "ordinance")).slice(0, 4);
-  const landPcts = landTiers.map((x) => Number(x.line.match(/(\d+(?:\.\d+)?)\s*(?:퍼센트|%)\s*이상/)?.[1])).filter((v) => v > 0 && v <= 30);
+  // 조례 '1. 연면적 2,000제곱미터 이상인 건축물 : 대지면적의 15퍼센트 이상' 형식(문장 구분 없음)을 구간별로
+  const landOrd = (review?.collected ?? []).filter((c) => c.rowId === "bld.landscape" && c.kind === "ordinance" && /조경/.test(c.article)).map((c) => c.text.replace(/\s+/g, " ")).find((t) => /대지면적의\s*\d+\s*퍼센트/.test(t));
+  const ordTiers = landOrd ? [...landOrd.matchAll(/연면적[^:：]{0,80}?([\d,]+)\s*제곱미터\s*(이상|미만)(?:\s*([\d,]+)\s*제곱미터\s*(미만))?[^:：]{0,20}[:：]\s*대지면적의\s*(\d+(?:\.\d+)?)\s*퍼센트/g)]
+    .map((m) => ({ label: m[3] ? `${m[1]}~${m[3]}㎡` : `${m[1]}㎡ ${m[2]}`, pct: Number(m[5]) })) : [];
+  const landExempt = landOrd?.match(/(중심상업지역\s*또는\s*일반상업지역|상업지역)[^.]{0,20}대지면적\s*([\d,]+)\s*제곱미터\s*이하/);
+  if (ordTiers.length >= 2) {
+    landTiers.length = 0;
+    landTiers.push({ line: `연면적 ${ordTiers.map((t) => `${t.label} → 대지면적의 ${t.pct}%`).join(" · ")}`, src: (review!.collected ?? []).find((c) => c.rowId === "bld.landscape" && c.kind === "ordinance" && /조경/.test(c.article))! } as never);
+    if (landExempt) landTiers.push({ line: `${landExempt[1]} 대지 ${landExempt[2]}㎡ 이하는 조경 면제`, src: landTiers[0].src } as never);
+  }
+  const landPcts = ordTiers.length >= 2 ? ordTiers.map((t) => t.pct) : landTiers.map((x) => Number(x.line.match(/(\d+(?:\.\d+)?)\s*(?:퍼센트|%)\s*이상/)?.[1])).filter((v) => v > 0 && v <= 30);
   const landMax = landPcts.length ? Math.max(...landPcts) : undefined;
   put({
     id: "bld.landscape",
-    content: landTiers.length ? dedupeLoose(landTiers.map((x) => shortLine(x.line, 80))).map((l) => "· " + l).join("\n") : "대지면적 200㎡ 이상: 조례로 정하는 기준에 따른 조경",
+    content: ordTiers.length >= 2 ? landTiers.map((x, i) => i === 0 ? `**${x.line}**` : `· ${x.line}`).join("\n")
+      : landTiers.length ? dedupeLoose(landTiers.map((x) => shortLine(x.line, 80))).map((l) => "· " + l).join("\n") : "대지면적 200㎡ 이상: 조례로 정하는 기준에 따른 조경",
     law: "건축법 제42조" + (landTiers[0] ? `, ${landTiers[0].src.title} ${landTiers[0].src.article.split(" · ")[0]}` : landscapeArticle ? `, ${landscapeArticle.sourceTitle} ${landscapeArticle.article}` : ", 관할 건축조례"),
     note: landTiers.length ? (landMax !== undefined ? `조례 원문 자동 추출 · 규모검토 조경면적은 최상위 구간 ${landMax}% 적용 (연면적에 따라 낮은 구간 가능)` : "조례 원문 자동 추출") : "조경 비율(%)을 입력하면 건축개요 조경면적에 반영",
     status: landTiers.length ? "verified" : landscapeArticle ? "candidate" : "missing",
@@ -554,7 +572,12 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
             ? `**오피스텔 안: 대상** — 용적률 ${farNow}% 다 쓰면 약 ${fmt(Math.round(maxFloor))}㎡ ≥ ${fmt(OPEN_SPACE_FLOOR_AREA)}㎡ (오피스텔 바닥면적 ${fmt(OPEN_SPACE_FLOOR_AREA)}㎡ 미만으로 계획하면 제외)`
             : `**대상 아님** — 용적률 ${farNow}% 다 써도 약 ${fmt(Math.round(maxFloor))}㎡ < ${fmt(OPEN_SPACE_FLOOR_AREA)}㎡`)
           : `업무시설(오피스텔) 바닥면적 합계 ${fmt(OPEN_SPACE_FLOOR_AREA)}㎡ 이상이면 대상`,
-        "공동주택·도생은 대상 용도 아님 · 대상이면 대지면적의 10% 이하 범위에서 조례 비율"].join("\n")
+        (() => {
+          const t = (review?.collected ?? []).filter((c) => /bld\.(openspace|setback|landscape)/.test(c.rowId) && c.kind === "ordinance" && /공개\s*공지/.test(c.article)).map((c) => c.text.replace(/\s+/g, " ")).find((x) => /대지면적의\s*\d+\s*퍼센트/.test(x)) ?? "";
+          const r = t.match(/5\s*천\s*제곱미터\s*이상\s*1\s*만\s*제곱미터\s*미만\s*[:：]\s*대지면적의\s*(\d+(?:\.\d+)?)\s*퍼센트/) ?? t.match(/5,?000\s*제곱미터\s*이상[^:：]{0,30}[:：]\s*대지면적의\s*(\d+(?:\.\d+)?)\s*퍼센트/);
+          const bonus = /\[?1\s*\+\s*공개공지\s*등?\s*면적\s*\/\s*대지면적\]?\s*[×x]\s*해당\s*지역\s*용적률/.test(t);
+          return `공동주택·도생은 대상 용도 아님 · 대상이면 ${r ? `**대지면적의 ${r[1]}%** (바닥면적 5천~1만㎡, 조례)` : "대지면적의 10% 이하 범위에서 조례 비율"}${bonus ? " · 설치하면 용적률 (1 + 공개공지/대지면적)배까지 완화" : ""}`;
+        })()].join("\n")
       : zone ? `${zone.zone}: 공개공지 대상 지역 아님` : "용도지역 확정 후 판단",
     law: "건축법 제43조, 시행령 제27조의2",
     note: "공동주택은 대상 용도 아님. 오피스텔 대안의 연면적으로 규모검토에서 자동 판정",
@@ -635,8 +658,16 @@ export function buildRows(site: SiteInput, review: SiteReviewResult | null): Rev
   const parkingOrds = (review?.ordinances ?? []).filter((o) => /주차장/.test(o.name) && o.retrievalStatus === "full-text").map((o) => o.name);
   put({
     id: "park.mech.ord",
-    content: mechLines.length ? dedupeLoose(mechLines.map((x) => shortLine(x.line, 90))).map((l) => "· " + l).join("\n")
-      : parkingOrds.length ? "**조례 제한 없음** → 주차장법 시행규칙 제16조의2 기준만 적용" : "기계식 설치 가능 용도·지역, 총 주차대수 대비 허용비율, 최소 설치대수 확인",
+    content: (() => {
+      const t = collectedOf("park.mech.ord").filter((c) => c.kind === "ordinance").map((c) => c.text.replace(/\s+/g, " ")).join(" ");
+      const minN = t.match(/(\d+)\s*대\s*미만의\s*기계식\s*주차장은\s*설치할\s*수\s*없/);
+      const pct = t.match(/총\s*주차대수의\s*(\d+)\s*퍼센트\s*이하/);
+      const isComm = /상업/.test(zoneName);
+      const commAll = isComm && /상업지역[^.]{0,30}(?:[:：]|에서)?\s*모든\s*시설물/.test(t);
+      const parts = [commAll ? "상업지역: 모든 시설물 기계식 가능" : "", pct ? `총 주차대수의 ${pct[1]}% 이하` : /전부\s*또는\s*일부를\s*기계식/.test(t) ? "법정대수 전부 기계식 가능" : "", minN ? `**${minN[1]}대 미만 기계식은 설치 불가**` : ""].filter(Boolean);
+      return parts.length >= 2 ? `**조례:** ${parts.join(" · ")}` : null;
+    })() ?? (mechLines.length ? dedupeLoose(mechLines.map((x) => shortLine(x.line, 90))).map((l) => "· " + l).join("\n")
+      : parkingOrds.length ? "**조례 제한 없음** → 주차장법 시행규칙 제16조의2 기준만 적용" : "기계식 설치 가능 용도·지역, 총 주차대수 대비 허용비율, 최소 설치대수 확인"),
     law: (mechArticle ? `${mechArticle.sourceTitle} ${mechArticle.article}` : cityParking?.title ?? "관할 주차장 조례") + ", 주차장법 시행규칙 제16조의2",
     note: mechLines.length ? "검토요망: 규모검토 반영은 행에서 허용/조건부/불가 지정" : parkingOrds.length ? `확인한 조례: ${parkingOrds.join(", ")}` : "조례 허용 여부와 LH 인수 여부는 별도 판정",
     status: mechLines.length || parkingOrds.length ? "verified" : mechArticle ? "candidate" : "missing",
@@ -1436,6 +1467,18 @@ function applySetbackAnnex(rows: Map<string, ReviewRow>, review: SiteReviewResul
     });
     return;
   }
+  const bul = bulletSetback(annex.text, zoneName);
+  if (bul) {
+    rows.set("bld.setback", {
+      ...row,
+      content: bul.lines.join("\n"),
+      law: row.law.includes(annex.article.split(" · ")[0]) ? row.law : `${row.law}, ${annex.title} ${annex.article.split(" · ")[0]}`,
+      note: [row.note, "용도지역·용도에 해당하는 칸만 표시 (도생 5층 이상은 '아파트' 기준 · 전체 표는 근거 보기)"].filter(Boolean).join(" · "),
+      status: "verified",
+      sources: row.sources.map((s) => s.title === annex.title && s.article === annex.article ? { ...s, highlights: bul.picks } : s),
+    });
+    return;
+  }
   const text = annex.text.replace(/\s+/g, " ");
   const sections = text.split(/(?=\b\d\.\s*(?:건축선|인접\s*대지))/).filter((x) => /^\d\.\s*(건축선|인접)/.test(x));
   // 항목 기호는 가·나·다… 한 글자(점 생략 표기 '라 공동주택'도 있음). [가-하] 범위는 대부분의 한글을 포함하므로 쓰지 않는다.
@@ -1517,6 +1560,44 @@ export function tableSetback(raw: string, zoneName = ""): { lines: string[]; pic
     const small = sec.match(/(?:2,?000\s*제곱미터\s*미만인\s*건축물|그\s*밖의\s*모든\s*건축물)\s*\n\s*모든\s*지역\s*\n\s*(\d+(?:\.\d+)?)\s*미터/);
     if (big) picks.push(big[0]);
     const off = big ? `${n(big[1])} (바닥면적 2,000㎡ 이상${small ? `, 미만 ${n(small[1])}` : ""})` : small ? n(small[1]) : null;
+    if (!apt && !off) return;
+    lines.push(`${label}: **공동주택** ${apt ?? "기준 없음"} / **오피스텔(업무시설)** ${off ?? "기준 없음"}`);
+  });
+  return lines.length ? { lines, picks } : null;
+}
+
+/**
+ * 'ㆍ아파트 : 3미터이상' 식 항목형 '대지안의 공지' 별표(의정부시 등). 공동주택은 아파트(도생 5층 이상 포함) 값,
+ * 오피스텔은 '정하지 않은 건축물' 항목 값. 상업지역 제외 단서가 붙은 칸은 적용 제외로.
+ */
+export function bulletSetback(raw: string, zoneName = ""): { lines: string[]; picks: string[] } | null {
+  if (!/ㆍ\s*아파트\s*[:：]/.test(raw)) return null;
+  const parts = raw.split(/\n\s*2\.\s*인접\s*대지/);
+  if (parts.length < 2) return null;
+  const commercial = /상업/.test(zoneName);
+  const lines: string[] = [];
+  const picks: string[] = [];
+  parts.slice(0, 2).forEach((sec, i) => {
+    const label = i === 0 ? "건축선에서" : "인접대지경계선에서";
+    const ai = sec.search(/공동주택/);
+    let apt: string | null = null;
+    if (ai >= 0) {
+      const block = sec.slice(ai, ai + 160);
+      const am = block.match(/ㆍ\s*아파트\s*[:：]\s*(\d+(?:\.\d+)?)\s*미터/);
+      if (commercial && /상업지역에서\s*건축하는\s*공동주택\s*제외/.test(block)) { apt = "상업지역 **적용 제외**"; picks.push("상업지역에서 건축하는 공동주택 제외"); }
+      else if (am) { apt = `${Number(am[1])}m (아파트)`; picks.push(am[0]); }
+    }
+    let off: string | null = null;
+    const oi = sec.search(/정하지\s*않[은는]\s*건축물/);
+    if (oi >= 0) {
+      const block = sec.slice(oi, oi + 160);
+      const om = block.match(/ㆍ\s*([^:：ㆍ\n]*?)\s*[:：]\s*(\d+(?:\.\d+)?)\s*미터/) ?? block.match(/ㆍ\s*()(\d+(?:\.\d+)?)\s*미터/);
+      if (om) {
+        const cond = om[1].trim();
+        off = `${Number(om[2])}m${cond ? ` (${cond.replace(/미터/g, "m").replace(/\s+/g, " ")}만${/도로/.test(cond) ? " — 그보다 좁은 도로는 0m" : ""})` : ""}`;
+        picks.push(om[0]);
+      }
+    }
     if (!apt && !off) return;
     lines.push(`${label}: **공동주택** ${apt ?? "기준 없음"} / **오피스텔(업무시설)** ${off ?? "기준 없음"}`);
   });
