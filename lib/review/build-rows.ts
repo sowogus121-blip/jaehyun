@@ -1579,7 +1579,9 @@ export function bulletSetback(raw: string, zoneName = ""): { lines: string[]; pi
   const picks: string[] = [];
   parts.slice(0, 2).forEach((sec, i) => {
     const label = i === 0 ? "건축선에서" : "인접대지경계선에서";
-    const ai = sec.search(/공동주택/);
+    // '라. 공동주택' 항목 머리를 찾음 (앞 항목의 '(공동주택 제외)' 단서와 혼동 방지)
+    const head = sec.search(/[가-하]\.\s*공동주택/);
+    const ai = head >= 0 ? head : sec.search(/공동주택/);
     let apt: string | null = null;
     if (ai >= 0) {
       const block = sec.slice(ai, ai + 160);
