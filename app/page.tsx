@@ -120,7 +120,7 @@ export default function Home() {
     fetchSyncStatus().then((st) => {
       if (off) return;
       if (!st.configured) { setSync({ state: "unconfigured" }); return; }
-      if (!syncPw) { setSync({ state: "need-password" }); return; }
+      if (!syncPw) { setSync((cur) => (cur.state === "need-password" && cur.message ? cur : { state: "need-password" })); return; }
       void runSync(syncPw);
     }).catch(() => { if (!off) setSync({ state: "error", message: "서버에 연결할 수 없습니다." }); });
     return () => { off = true; };
