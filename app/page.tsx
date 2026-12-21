@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Project } from "@/lib/review/types";
 import type { SiteReviewResult, UploadedDocument } from "@/lib/types";
 import { applyReview, duplicateProject, importProjectJson, loadProjects, newProject, rebuildRows, saveProjects } from "@/lib/project/store";
@@ -13,6 +13,9 @@ import { MassingView } from "./components/MassingView";
 import { OutputView } from "./components/OutputView";
 import { WorklogView } from "./components/WorklogView";
 import { loadWorklog, saveWorklog, type WorkEntry } from "@/lib/worklog";
+import { SyncPanel, type SyncInfo } from "./components/SyncPanel";
+import { DELETED_KEY, SYNC_KEY_STORAGE, SYNC_SIG_KEY, WORKLOG_META_KEY, backupJson, fetchSyncStatus, mergeById, parseBackup, sameWorklog, syncOnce, type Stamps } from "@/lib/project/sync";
+import { downloadBlob } from "./components/ui";
 
 type View = "projects" | "legal" | "massing" | "output" | "worklog";
 const NAV: Array<{ id: View; no: string; label: string; sub: string }> = [
@@ -40,12 +43,33 @@ export default function Home() {
   const [view, setView] = useState<View>("projects");
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const [worklog, setWorklog] = useState<WorkEntry[]>([]);
+  const [worklog, setWorklogState] = useState<WorkEntry[]>([]);
+  const [sync, setSync] = useState<SyncInfo>({ state: "checking" });
+  const [syncPw, setSyncPw] = useState<string | null>(null);
+  const syncing = useRef(false);
+  const again = useRef(false);
+  const readJson = <T,>(k: string, d: T): T => { try { const v = JSON.parse(window.localStorage.getItem(k) ?? "null"); return v ?? d; } catch { return d; } };
+  const writeJson = (k: string, v: unknown) => { try { window.localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장 공간 부족 */ } };
+  /** 업무일지 변경: 지운 항목은 삭제 시각을 남겨 다른 컴퓨터에도 반영 */
+  const setWorklog = (next: WorkEntry[] | ((l: WorkEntry[]) => WorkEntry[])) => setWorklogState((prev) => {
+    const list = typeof next === "function" ? next(prev) : next;
+    const now = new Date().toISOString();
+    const meta = readJson<{ deleted: Stamps; updatedAt: string }>(WORKLOG_META_KEY, { deleted: {}, updatedAt: "" });
+    for (const e of prev) if (!list.some((x) => x.id === e.id)) meta.deleted[e.id] = now;
+    meta.updatedAt = now;
+    writeJson(WORKLOG_META_KEY, meta);
+    return list;
+  });
+  const deleteProject = (id: string) => {
+    const del = readJson<Stamps>(DELETED_KEY, {}); del[id] = new Date().toISOString(); writeJson(DELETED_KEY, del);
+    setProjects((list) => list.filter((x) => x.id !== id));
+  };
 
   useEffect(() => {
     setProjects(loadProjects(window.localStorage));
-    setWorklog(loadWorklog(window.localStorage));
+    setWorklogState(loadWorklog(window.localStorage));
     setLoaded(true);
+    setSyncPw(window.localStorage.getItem(SYNC_KEY_STORAGE));
     // 과거 버전이 브라우저에 남긴 API 키 흔적 제거 (키는 서버 환경변수에서만 사용)
     for (const k of ["lh-plan-vworld-key", "lh-plan-law-oc"]) { window.localStorage.removeItem(k); window.sessionStorage.removeItem(k); }
   }, []);
@@ -55,6 +79,71 @@ export default function Home() {
     catch { setToast("브라우저 저장 공간이 부족합니다. JSON 백업 후 오래된 프로젝트를 정리하세요."); }
   }, [projects, loaded]);
   useEffect(() => { if (loaded) { try { saveWorklog(window.localStorage, worklog); } catch { /* 저장 공간 부족 */ } } }, [worklog, loaded]);
+  /** 서버와 맞추기: 받을 것은 받고 보낼 것은 보낸다 (같은 프로젝트는 늦게 고친 쪽) */
+  const runSync = useCallback(async (pw: string, quiet = true) => {
+    if (syncing.current) { again.current = true; return; }
+    syncing.current = true;
+    setSync((s) => ({ ...s, state: "syncing" }));
+    try {
+      const local = loadProjects(window.localStorage);
+      const meta = readJson<{ deleted: Stamps; updatedAt: string }>(WORKLOG_META_KEY, { deleted: {}, updatedAt: "" });
+      const r = await syncOnce(pw, local, readJson<Stamps>(DELETED_KEY, {}), { entries: loadWorklog(window.localStorage), deleted: meta.deleted, updatedAt: meta.updatedAt || "1970" }, readJson<Stamps>(SYNC_SIG_KEY, {}));
+      writeJson(DELETED_KEY, r.localDeleted);
+      writeJson(SYNC_SIG_KEY, r.sigs);
+      writeJson(WORKLOG_META_KEY, { deleted: r.worklog.deleted, updatedAt: r.worklog.updatedAt });
+      // 동기화하는 동안 고친 내용은 살리고(늦게 고친 쪽), 받은 것·지운 것만 반영
+      if (r.pulled || r.dropped || local.some((p, i) => r.projects[i]?.updatedAt !== p.updatedAt) || r.projects.length !== local.length) {
+        const keep = new Set(r.projects.map((p) => p.id)), had = new Set(local.map((p) => p.id));
+        setProjects((cur) => mergeById(cur.filter((p) => keep.has(p.id) || !had.has(p.id)), r.projects));
+      }
+      setWorklogState((cur) => {
+        const next = mergeById(cur.filter((e) => !(r.worklog.deleted[e.id] && r.worklog.deleted[e.id] >= e.updatedAt)), r.worklog.entries);
+        return sameWorklog(cur, next) ? cur : next;
+      });
+      setSync({ state: "ok", lastAt: new Date().toISOString() });
+      if (!quiet || r.pulled) setToast(`서버 동기화 완료 · 받음 ${r.pulled} · 보냄 ${r.pushed}${r.dropped ? ` · 삭제 반영 ${r.dropped}` : ""}`);
+    } catch (e) {
+      const status = (e as { status?: number }).status;
+      if (status === 401) { window.localStorage.removeItem(SYNC_KEY_STORAGE); setSyncPw(null); setSync({ state: "need-password", message: "비밀번호가 맞지 않습니다." }); }
+      else if (status === 503) setSync({ state: "unconfigured" });
+      else setSync({ state: "error", message: e instanceof Error ? e.message : "서버 저장 오류" });
+    }
+    syncing.current = false;
+    if (again.current) { again.current = false; void runSync(pw); }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 처음 열 때: 서버 설정 여부 확인 후 동기화
+  useEffect(() => {
+    if (!loaded) return;
+    let off = false;
+    fetchSyncStatus().then((st) => {
+      if (off) return;
+      if (!st.configured) { setSync({ state: "unconfigured" }); return; }
+      if (!syncPw) { setSync({ state: "need-password" }); return; }
+      void runSync(syncPw);
+    }).catch(() => { if (!off) setSync({ state: "error", message: "서버에 연결할 수 없습니다." }); });
+    return () => { off = true; };
+  }, [loaded, syncPw, runSync]);
+
+  // 고칠 때마다 잠시 뒤 서버에 저장
+  useEffect(() => {
+    if (!loaded || !syncPw || sync.state === "unconfigured" || sync.state === "need-password") return;
+    const t = setTimeout(() => void runSync(syncPw), 2500);
+    return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projects, worklog]);
+
+  const exportAll = () => downloadBlob(backupJson(projects, worklog), "application/json", `LH-Plan-Lab_전체백업_${new Date().toISOString().slice(0, 10)}.json`);
+  const importAll = (text: string) => {
+    try {
+      const b = parseBackup(text);
+      setProjects((list) => mergeById(list, b.projects));
+      setWorklog((list) => mergeById(list, b.worklog));
+      setToast(`백업 불러오기 완료 · 프로젝트 ${b.projects.length}건 · 업무일지 ${b.worklog.length}건 (같은 항목은 최신 것 유지)`);
+    } catch (e) { setToast(e instanceof Error ? e.message : "백업 불러오기 실패"); }
+  };
+
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 5000); return () => clearTimeout(t); }, [toast]);
 
   const project = useMemo(() => projects.find((p) => p.id === currentId) ?? null, [projects, currentId]);
@@ -137,13 +226,18 @@ export default function Home() {
         <input className="rename" value={project.name} onChange={(e: { target: { value: string } }) => upsert({ ...project, name: e.target.value })} aria-label="프로젝트명" />
       </div>}
       <p className="side-foot">법규 수치는 공식 원문 확인 또는 검토자 입력 행만 계산에 사용합니다.</p>
+      <SyncPanel info={sync}
+        onPassword={(pw) => { window.localStorage.setItem(SYNC_KEY_STORAGE, pw); setSyncPw(pw); }}
+        onSyncNow={() => { if (syncPw) void runSync(syncPw, false); }}
+        onLogout={() => { window.localStorage.removeItem(SYNC_KEY_STORAGE); setSyncPw(null); setSync({ state: "need-password" }); }}
+        onExport={exportAll} onImport={importAll} />
     </aside>
     <main className="main">
       {view === "projects" && <ProjectsView projects={projects} busy={refreshing}
         onOpen={(id) => { setCurrentId(id); setView("legal"); }}
         onCreate={create}
         onDuplicate={(id) => { const p = projects.find((x) => x.id === id); if (p) upsert(duplicateProject(p)); }}
-        onDelete={(id) => { setProjects((list) => list.filter((x) => x.id !== id)); if (currentId === id) setCurrentId(null); }}
+        onDelete={(id) => { deleteProject(id); if (currentId === id) setCurrentId(null); }}
         onImport={(text) => { try { const p = importProjectJson(text); upsert(p); setCurrentId(p.id); setView("legal"); setToast("프로젝트를 불러왔습니다."); } catch (e) { setToast(e instanceof Error ? e.message : "불러오기 실패"); } }} />}
       {view === "legal" && project && <LegalView project={project} onChange={change} refreshing={refreshing} onRefresh={(next?: Project) => runReview(next ?? project)} onUpload={upload} />}
       {view === "massing" && project && <MassingView project={project} onChange={(p) => {

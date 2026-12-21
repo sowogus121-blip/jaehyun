@@ -51,7 +51,7 @@ export function ProjectsView({ projects, onOpen, onCreate, onDuplicate, onDelete
 
   const sorted = [...projects].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   return <div className="view">
-    <Panel title="프로젝트" sub="저장된 검토 목록 · 브라우저에 저장되며 JSON으로 백업할 수 있습니다."
+    <Panel title="프로젝트" sub="저장된 검토 목록 · 서버 저장을 연결하면 어느 컴퓨터에서나 같은 목록이 보입니다 (왼쪽 아래)."
       actions={<>
         <button className="btn" onClick={() => fileRef.current?.click()}>JSON 불러오기</button>
         <button className="btn primary" onClick={() => setShowForm((v) => !v)}>{showForm ? "닫기" : "+ 새 검토"}</button>
