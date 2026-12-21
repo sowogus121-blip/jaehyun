@@ -436,3 +436,16 @@ strong.key { font-weight: 700; color: var(--ink, #111); }
 .rowfold-detail { margin-top: 6px; padding: 8px 10px; background: #f6f8fb; border-radius: 6px; font-size: 12.5px; font-weight: 400; }
 .rowfold-note { margin: 6px 0 0; color: #5a6a86; }
 @media print { .rowfold-detail { display: none; } }
+
+/* 서버 저장 */
+.sync-panel { border-top: 1px solid rgba(255, 255, 255, .12); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+.sync-status { display: flex; align-items: center; gap: 7px; color: #dfe6f1; }
+.sync-status i { width: 8px; height: 8px; border-radius: 50%; background: #9fb0c8; flex: none; }
+.sync-ok .sync-status i { background: #3fb27f; }
+.sync-syncing .sync-status i, .sync-checking .sync-status i { background: #e3a008; }
+.sync-error .sync-status i, .sync-unconfigured .sync-status i { background: #e05252; }
+.sync-login { display: flex; gap: 6px; }
+.sync-login input { flex: 1; min-width: 0; padding: 5px 8px; border-radius: 5px; border: 1px solid rgba(255, 255, 255, .25); background: rgba(255, 255, 255, .08); color: #fff; font-size: 12px; }
+.sync-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.sync-actions .btn { font-size: 11px; }
+.sync-msg { color: #f0a3a3; }

@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { Project } from "@/lib/review/types";
 import { resolveParams } from "@/lib/review/params";
 import { Field, Panel, downloadBlob } from "./ui";
+import { mergeById, worklogFromCsv } from "@/lib/project/sync";
 import { STOP_REASONS, WORK_STAGES, WORK_STATUS, latestByProject, newEntry, sortEntries, worklogCsv, type WorkEntry, type WorkStage, type WorkStatus } from "@/lib/worklog";
 
 /** 현재 프로젝트 상태로 진행사항 초안 만들기 */
@@ -23,6 +24,7 @@ function projectSnapshot(p: Project): { stage: WorkStage; content: string } {
 
 export function WorklogView({ entries, onChange, projects, current }: { entries: WorkEntry[]; onChange: (list: WorkEntry[]) => void; projects: Project[]; current: Project | null }) {
   const [draft, setDraft] = useState<WorkEntry | null>(null);
+  const csvRef = useRef<HTMLInputElement>(null);
   const [fProject, setFProject] = useState("");
   const [fStatus, setFStatus] = useState("");
   const [fMonth, setFMonth] = useState("");
@@ -51,6 +53,8 @@ export function WorklogView({ entries, onChange, projects, current }: { entries:
     <Panel title="업무일지" sub="날짜별로 어떤 프로젝트를 어디까지 진행했는지 기록합니다. 중단한 검토는 '검토 중단(타절)'과 사유로 남깁니다."
       actions={<>
         <button className="btn primary" onClick={() => start()}>+ 오늘 기록{current ? ` (${current.name})` : ""}</button>
+        <button className="btn" onClick={() => csvRef.current?.click()} title="업무일지에서 내보낸 CSV, 또는 같은 열(날짜·프로젝트·주소·단계·상태·사유·진행사항·다음 할 일)의 엑셀 CSV">CSV 가져오기</button>
+        <input ref={csvRef} type="file" accept=".csv,text/csv" hidden onChange={async (e: { target: HTMLInputElement }) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; try { const add = worklogFromCsv(await f.text(), projects); onChange(mergeById(entries, add)); } catch (err) { window.alert(err instanceof Error ? err.message : "CSV를 읽지 못했습니다."); } }} />
         <button className="btn" disabled={!entries.length} onClick={() => downloadBlob(worklogCsv(visible), "text/csv;charset=utf-8", `업무일지_${new Date().toISOString().slice(0, 10)}.csv`)}>엑셀(CSV) 내보내기</button>
       </>}>
       {draft && <div className="worklog-editor">
