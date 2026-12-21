@@ -63,7 +63,7 @@ export interface SyncStatus { configured: boolean; store: boolean; password: boo
 async function call<T>(password: string, init?: { method?: string; body?: unknown }): Promise<T> {
   const res = await fetch("/api/sync", {
     method: init?.method ?? "GET",
-    headers: { "Content-Type": "application/json", "x-lab-password": password },
+    headers: { "Content-Type": "application/json", "x-lab-password": encodeURIComponent(password.trim()) },
     body: init?.body ? JSON.stringify(init.body) : undefined,
     cache: "no-store",
   });

@@ -22,8 +22,12 @@ function status() {
 }
 
 function authorized(req: Request) {
-  const expected = process.env.LAB_SYNC_PASSWORD;
-  const given = req.headers.get("x-lab-password") ?? "";
+  // 앞뒤 공백·줄바꿈은 무시 (환경변수에 붙여넣을 때 흔히 섞임)
+  const expected = process.env.LAB_SYNC_PASSWORD?.trim();
+  const raw = req.headers.get("x-lab-password") ?? "";
+  let given = raw;
+  try { given = decodeURIComponent(raw); } catch { /* 인코딩 안 된 값 */ }
+  given = given.trim();
   if (!expected) return false;
   const a = createHash("sha256").update(given).digest();
   const b = createHash("sha256").update(expected).digest();
